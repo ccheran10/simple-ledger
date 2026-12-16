@@ -171,11 +171,11 @@ function render(){
  $("#nav").innerHTML=tabs.map(t=>`<button class="${view===t[0]?'active':''}" onclick="view='${t[0]}';render()">${t[1]}</button>`).join("");
  ({dashboard,billing,items,parties,purchases,expenses,reports,staff,attendance,visits,settings,my,mySalary,myVisits})[view==="mysalary"?"mySalary":view==="myvisits"?"myVisits":view]();
 }
-let loginTab="owner", ownerMode="login";
+let appRole=localStorage.getItem("simpleLedgerAppRole")||"";let loginTab=appRole||"owner", ownerMode="login";
 function authView(){
  const hasOwner=db.users.some(u=>u.role==="owner");
  $("#app").innerHTML=`
- <div class="row" style="margin-bottom:12px"><button class="${loginTab==="owner"?"":"secondary"}" onclick="loginTab='owner';authView()">Owner Login</button><button class="${loginTab==="staff"?"":"secondary"}" onclick="loginTab='staff';authView()">Staff Login</button></div>
+ ${appRole?"":`<div class="row" style="margin-bottom:12px"><button class="${loginTab==="owner"?"":"secondary"}" onclick="loginTab='owner';authView()">Owner Login</button><button class="${loginTab==="staff"?"":"secondary"}" onclick="loginTab='staff';authView()">Staff Login</button></div>`}
  ${loginTab==="owner"?`
  <div class="card"><h2>${ownerMode==="signup"?"Create Owner Account":"Owner Login"}</h2>
  <p class="muted">Shop data syncs to the cloud. Login with the same email on any phone/computer and your shop data comes back. Staff use the Staff Online Login below.</p>
@@ -479,7 +479,7 @@ async function removeStaff(id){if(!confirm("Remove this staff?"))return;
 
 let installPrompt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-async function downloadApp(){if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;return}
+async function downloadApp(){const u=me();appRole=u&&u.role==='owner'?'owner':'staff';localStorage.setItem('simpleLedgerAppRole',appRole);loginTab=appRole;if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;return}
  alert("Install app: browser menu > Install app / Add to Home Screen. Then open Simple Ledger from home screen like an app.");}
 
 async function handleRecovery(){const h=new URLSearchParams(location.hash.slice(1));
