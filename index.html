@@ -171,7 +171,7 @@ function render(){
  setSync(syncState);
  if(!u){$("#nav").innerHTML="";return authView()}
  const tabs=isOwner()?[["dashboard","Dashboard"],["billing","Billing / POS"],["quotation","Quotation"],["accounts","Accounts"],["items","Items & Stock"],["parties","Parties & Dues"],["purchases","Purchases"],["expenses","Expenses"],["reports","Reports & GST"],["staff","Staff"],["attendance","Attendance & Salary"],["visits","Field Visits"],["settings","Settings & Backup"]]
- :[["my","My Attendance"],["mysalary","My Salary"],...(u.role==="sales_marketing"?[["myvisits","Field Visits"]]:[]),...(can("billing")?[["billing","Billing / POS"]]:[]),...(can("purchase")?[["purchases","Purchases"]]:[]),...(can("expense")?[["expenses","Expenses"]]:[]),...(can("quotation")?[["quotation","Quotation"]]:[]),...(can("accounts")?[["accounts","Accounts"]]:[]),...(can("stock")?[["items","Stock"]]:[]),...(can("dues")?[["parties","Dues"]]:[]),...(can("gst")?[["reports","GST & Reports"]]:[])];
+ :[["my","My Attendance"],["mysalary","My Salary"],...((u.role==="sales_marketing"||can("billing"))?[["myvisits","Field Visits"]]:[]),...(can("billing")?[["billing","Billing / POS"]]:[]),...(can("purchase")?[["purchases","Purchases"]]:[]),...(can("expense")?[["expenses","Expenses"]]:[]),...(can("quotation")?[["quotation","Quotation"]]:[]),...(can("accounts")?[["accounts","Accounts"]]:[]),...(can("stock")?[["items","Stock"]]:[]),...(can("dues")?[["parties","Dues"]]:[]),...(can("gst")?[["reports","GST & Reports"]]:[])];
  if(!tabs.some(t=>t[0]===view))view=tabs[0][0];
  $("#nav").innerHTML=tabs.map(t=>`<button class="${view===t[0]?'active':''}" onclick="view='${t[0]}';render()">${t[1]}</button>`).join("");
  ({dashboard,billing,quotation,accounts,items,parties,purchases,expenses,reports,staff,attendance,visits,settings,my,mySalary,myVisits})[view==="mysalary"?"mySalary":view==="myvisits"?"myVisits":view]();
@@ -403,7 +403,7 @@ function snap(){const v=$("#cam");if(!v.videoWidth)return alert("Open camera fir
  const c=document.createElement("canvas");c.width=320;c.height=320*v.videoHeight/v.videoWidth;c.getContext("2d").drawImage(v,0,0,c.width,c.height);
  photoData=c.toDataURL("image/jpeg",.7);$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`}
 function filePhoto(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{photoData=r.result;$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`};r.readAsDataURL(f)}
-function getGPS(cb){if(!navigator.geolocation)return cb(null);let best=null,done=false;const fin=()=>{if(!done){done=true;cb(best)}};const id=navigator.geolocation.watchPosition(p=>{const c={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};if(!best||c.acc<best.acc)best=c;if(c.acc<=20){navigator.geolocation.clearWatch(id);fin()}},()=>{navigator.geolocation.clearWatch(id);fin()},{timeout:15000,enableHighAccuracy:true,maximumAge:0});setTimeout(()=>{navigator.geolocation.clearWatch(id);fin()},12000)}
+function getGPS(cb){if(!navigator.geolocation)return cb(null);let best=null,done=false;const fin=()=>{if(!done){done=true;cb(best)}};const id=navigator.geolocation.watchPosition(p=>{const c={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};if(!best||c.acc<best.acc)best=c;if(c.acc<=30){navigator.geolocation.clearWatch(id);fin()}},()=>{navigator.geolocation.clearWatch(id);fin()},{timeout:25000,enableHighAccuracy:true,maximumAge:0});setTimeout(()=>{navigator.geolocation.clearWatch(id);fin()},25000)}
 function my(){
  const u=me(),t=today(),pin=db.punches.find(p=>p.userId===u.id&&p.date===t&&p.type==="in"),pout=db.punches.find(p=>p.userId===u.id&&p.date===t&&p.type==="out");
  $("#app").innerHTML=`<div class="card"><h2>My Attendance — ${t}</h2>
@@ -422,7 +422,7 @@ function punch(type){getGPS(g=>{let note="";
   if(!g)return alert("Turn on location. Shop staff can punch in only at shop location.");
   const d=distM(Number(db.shop.lat),Number(db.shop.lng),g.lat,g.lng);
   if(d>Number(db.shop.radius||500))return alert("Outside shop area ("+Math.round(d)+"m). Punch-in rejected.");
-  note=Math.round(d)+"m from shop";}
+  note=Math.round(d)+"m from shop, GPS accuracy "+Math.round(g.acc||0)+"m";}
  if(!g)return alert("Turn on exact location. Punch location must be pinned.");db.punches.push({id:uid(),userId:me().id,date:today(),type,time:new Date().toISOString(),photo:photoData,lat:g.lat,lng:g.lng,note});
  photoData="";save();render();confirmSent("Punch "+type+" OK")})}
 function mySalary(){const s=salaryCalc(me().id,monthNow());
@@ -510,7 +510,7 @@ async function handleRecovery(){const h=new URLSearchParams(location.hash.slice(
  if(!r.ok)throw new Error(await r.text());history.replaceState(null,'',location.pathname);alert('Owner password changed. Login with new password.')}catch(e){alert(e.message)}}
 handleRecovery();
 
-const APP_VERSION='2026.12.16.1';
+const APP_VERSION='2026.12.16.2';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now());const j=await r.json();
  if(j.version&&j.version!==APP_VERSION&&localStorage.getItem('slUpdateSeen')!==j.version){
   const d=document.createElement('div');d.style.cssText='position:fixed;top:12px;left:12px;right:12px;z-index:99;background:#0f766e;color:#fff;padding:14px;border-radius:12px;box-shadow:0 4px 20px #0004';
