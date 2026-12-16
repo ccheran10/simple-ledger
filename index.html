@@ -461,12 +461,12 @@ function settings(){
  <div class="card"><h3>Backup</h3><p class="muted">Online owner data syncs to cloud automatically.  Download backup regularly anyway.</p>
  <div class="row"><button onclick="download('simple-ledger-backup.json',JSON.stringify(db,null,2),'application/json')">Download Backup JSON</button>
  <label class="badge">Import backup <input type="file" accept=".json" onchange="importBackup(this)" style="width:auto"></label>
- <button class="danger" onclick="resetAll()">Erase all trial data</button></div></div>`;
+ <button class="danger" onclick="resetAll()">Erase ALL shop data (owner password)</button></div></div>`;
 }
 function saveSettings(){Object.assign(db.shop,{name:$("#shopname").value,gstin:$("#gstin").value,state:$("#state").value,upi:$("#upi").value,lat:$("#lat").value,lng:$("#lng").value,radius:Number($("#radius").value||500)});save();alert("Saved")}
 function pinHere(){getGPS(g=>{if(!g)return alert("Location not available");$("#lat").value=g.lat;$("#lng").value=g.lng;saveSettings()})}
 function importBackup(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{db=Object.assign(blank(),JSON.parse(t));save();setSession(null);alert("Backup imported. Please login.")})}
-function resetAll(){if(confirm("Erase ALL trial data in this browser?")){localStorage.removeItem(KEY);localStorage.removeItem(SKEY);db=blank();session=null;render()}}
+async function resetAll(){if(!isOwner())return alert("Owner only");const pw=prompt("Enter owner password to erase ALL shop data");if(!pw)return;try{await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email:online.email,password:pw})},false)}catch(e){return alert("Wrong owner password. Data not erased.")}if(!confirm("Sure? All bills, staff, attendance will be erased."))return;const shop=db.shop;db=blank();db.shop=shop;db.users=[me()];save();alert("All shop data erased.");render()}
 render();
 </script>
 </body></html>
