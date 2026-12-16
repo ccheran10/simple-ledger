@@ -166,7 +166,7 @@ function render(){
  setSync(syncState);
  if(!u){$("#nav").innerHTML="";return authView()}
  const tabs=isOwner()?[["dashboard","Dashboard"],["billing","Billing / POS"],["quotation","Quotation"],["accounts","Accounts"],["items","Items & Stock"],["parties","Parties & Dues"],["purchases","Purchases"],["expenses","Expenses"],["reports","Reports & GST"],["staff","Staff"],["attendance","Attendance & Salary"],["visits","Field Visits"],["settings","Settings & Backup"]]
- :[["my","My Attendance"],["mysalary","My Salary"],...(u.role==="sales_marketing"?[["myvisits","Field Visits"]]:[]),...(can("billing")?[["billing","Billing / POS"]]:[]),...(can("purchase")?[["purchases","Purchases"]]:[]),...(can("expense")?[["expenses","Expenses"]]:[]),["quotation","Quotation"],["accounts","Accounts"],["items","Stock"],["parties","Dues"],["reports","GST & Reports"]];
+ :[["my","My Attendance"],["mysalary","My Salary"],...(u.role==="sales_marketing"?[["myvisits","Field Visits"]]:[]),...(can("billing")?[["billing","Billing / POS"]]:[]),...(can("purchase")?[["purchases","Purchases"]]:[]),...(can("expense")?[["expenses","Expenses"]]:[]),...(can("quotation")?[["quotation","Quotation"]]:[]),...(can("accounts")?[["accounts","Accounts"]]:[]),...(can("stock")?[["items","Stock"]]:[]),...(can("dues")?[["parties","Dues"]]:[]),...(can("gst")?[["reports","GST & Reports"]]:[])];
  if(!tabs.some(t=>t[0]===view))view=tabs[0][0];
  $("#nav").innerHTML=tabs.map(t=>`<button class="${view===t[0]?'active':''}" onclick="view='${t[0]}';render()">${t[1]}</button>`).join("");
  ({dashboard,billing,quotation,accounts,items,parties,purchases,expenses,reports,staff,attendance,visits,settings,my,mySalary,myVisits})[view==="mysalary"?"mySalary":view==="myvisits"?"myVisits":view]();
@@ -332,21 +332,22 @@ function staff(){
  <div><label>Monthly salary ₹</label><input id="ssalary" type="number" value="0"></div></div>
  <label><input type="checkbox" id="permb" style="width:auto"> Billing</label>
  <label><input type="checkbox" id="permp" style="width:auto"> Purchase</label>
- <label><input type="checkbox" id="perme" style="width:auto"> Expense</label><br><br>
+ <label><input type="checkbox" id="perme" style="width:auto"> Expense</label> <label><input type="checkbox" id="permq" style="width:auto"> Quotation</label> <label><input type="checkbox" id="perma" style="width:auto"> Accounts</label> <label><input type="checkbox" id="perms" style="width:auto"> Stock</label> <label><input type="checkbox" id="permd" style="width:auto"> Dues</label> <label><input type="checkbox" id="permg" style="width:auto"> GST</label><br><br>
  <button onclick="addStaff()">Add Staff</button></div>
  <div class="card"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Salary</th><th>Advance ₹</th><th></th></tr>
  ${db.users.filter(u=>u.role!=="owner").map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${money(u.salary)}</td>
  <td><input id="adv-${u.id}" type="number" style="width:100px;display:inline"> <button class="secondary" onclick="addAdvance('${u.id}')">Give</button></td>
- <td>${u.active===false?'<b>Inactive</b>':'Active'} <button class="secondary" onclick="toggleStaffActive('${u.id}')">${u.active===false?'Make Active':'Make Inactive'}</button> <button class="secondary" onclick="setStaffOnlinePassword('${u.id}')">Reset Staff Password</button> <button class="danger" onclick="removeStaff('${u.id}')">Remove</button></td></tr>`).join("")}</table><p class="muted">For staff phone login: owner logs in Online, clicks "Reset Staff Password" for each staff, staff then use staff email + that password. New staff added while owner is Online are enabled automatically.</p></div>`;
+ <td>${["billing","purchase","expense","quotation","accounts","stock","dues","gst"].map(k=>`<label style="display:inline-block;margin:2px"><input type="checkbox" style="width:auto" ${u.permissions?.[k]?"checked":""} onchange="setPerm('${u.id}','${k}',this.checked)"> ${k}</label>`).join("")}<br>${u.active===false?'<b>Inactive</b>':'Active'} <button class="secondary" onclick="toggleStaffActive('${u.id}')">${u.active===false?'Make Active':'Make Inactive'}</button> <button class="secondary" onclick="setStaffOnlinePassword('${u.id}')">Reset Staff Password</button> <button class="danger" onclick="removeStaff('${u.id}')">Remove</button></td></tr>`).join("")}</table><p class="muted">For staff phone login: owner logs in Online, clicks "Reset Staff Password" for each staff, staff then use staff email + that password. New staff added while owner is Online are enabled automatically.</p></div>`;
 }
 function addStaff(){const email=$("#semail").value.trim().toLowerCase();if(!email||$("#spass").value.length<6)return alert("Email + 6+ char password needed");
  if(db.users.some(u=>u.email===email))return alert("Email already used");
  db.users.push({id:uid(),name:$("#sname").value||email,email,pass:hash($("#spass").value),role:$("#srole").value,salary:Number($("#ssalary").value||0),
- permissions:{billing:$("#permb").checked,purchase:$("#permp").checked,expense:$("#perme").checked}});
+ permissions:{billing:$("#permb").checked,purchase:$("#permp").checked,expense:$("#perme").checked,quotation:$("#permq").checked,accounts:$("#perma").checked,stock:$("#perms").checked,dues:$("#permd").checked,gst:$("#permg").checked}});
  const nu=db.users[db.users.length-1],plain=$("#spass").value;save();staff();
  if(online?.type==="owner")sbOwner("/rest/v1/rpc/set_staff_credential",{method:"POST",body:JSON.stringify({p_staff_id:nu.id,p_email:nu.email,p_password:plain,p_name:nu.name,p_role:nu.role,p_salary:nu.salary||0,p_permissions:nu.permissions})})
   .then(()=>alert("Staff added + online phone login enabled for "+nu.email))
   .catch(e=>alert("Staff added on this device; online login not enabled: "+e.message));}
+function setPerm(id,k,v){const u=db.users.find(x=>x.id===id);u.permissions=u.permissions||{};u.permissions[k]=v;save();alert(k+" permission "+(v?"given":"removed")+" for "+u.name+". Staff must re-login to see change.")}
 function addAdvance(id){const a=Number(document.getElementById("adv-"+id).value||0);if(a>0){db.advances.push({id:uid(),userId:id,amount:a,date:today()});save();alert("Advance saved")}}
 function salaryCalc(userId,month){
  const u=db.users.find(x=>x.id===userId),daily=(u?.salary||0)/30;let days=0,extraHrs=0;
@@ -371,10 +372,14 @@ function attendance(){
  <div><label>Date</label><input id="adate" type="date" value="${today()}"></div>
  <div><label>Status</label><select id="astatus"><option>Present</option><option>Absent</option><option>Half Day</option><option>Leave</option><option>Holiday</option><option>Week Off</option></select></div></div>
  <button onclick="markAtt()">Save Mark</button></div>
+ <div class="card"><h3>Calendar — who came on a date?</h3><input type="date" id="caldate" value="${today()}" onchange="calView()"><div id="calout"></div></div>
+ <div class="card"><h3>Staff attendance history</h3><select id="histstaff" onchange="histView()">${db.users.filter(u=>u.role!=="owner").map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join("")}</select><div id="histout"></div><p class="muted">To alter: above select staff + date + Present/Absent etc, Save Mark. Even if staff did not punch that day, owner can mark.</p></div>
  <div class="card"><table><tr><th>Staff</th><th>Paid days</th><th>Extra hrs</th><th>Base</th><th>Extra pay</th><th>Advance</th><th>Net salary</th></tr>
  ${db.users.filter(u=>u.role!=="owner").map(u=>{const s=salaryCalc(u.id,m);return`<tr><td>${esc(u.name)}</td><td>${s.days}</td><td>${s.extraHrs.toFixed(2)}</td><td>${money(s.base)}</td><td>${money(s.extraPay)}</td><td>${money(s.adv)}</td><td><b>${money(s.net)}</b></td></tr>`}).join("")}</table></div>
- <div class="card"><h3>Punch photos / Photo Monitor</h3>${punchList(db.punches.slice().reverse())}</div>`;
+ <div class="card"><h3>Punch photos / Photo Monitor</h3>${punchList(db.punches.slice().reverse())}</div>`;calView();histView();
 }
+function calView(){const d=$("#caldate").value;$("#calout").innerHTML=db.users.filter(u=>u.role!=="owner").map(u=>{const m=db.attendance.find(a=>a.userId===u.id&&a.date===d),pin=db.punches.find(p=>p.userId===u.id&&p.date===d&&p.type==="in");return `<p><b>${esc(u.name)}</b>: ${m?esc(m.status):pin?"Present (punched "+new Date(pin.time).toLocaleTimeString()+")":"Not marked / Absent"}</p>`}).join("")||"No staff"}
+function histView(){const id=$("#histstaff").value;const rows=db.attendance.filter(a=>a.userId===id).sort((a,b)=>b.date.localeCompare(a.date));const pun=db.punches.filter(p=>p.userId===id);$("#histout").innerHTML=(rows.map(a=>`<p>${a.date}: <b>${esc(a.status)}</b></p>`).join("")||"<p>No marks yet.</p>")+"<p class=muted>Punches: "+pun.length+"</p>"}
 function markAtt(){const userId=$("#astaff").value,date=$("#adate").value;if(!userId)return alert("Add staff first");
  db.attendance=db.attendance.filter(a=>!(a.userId===userId&&a.date===date));
  db.attendance.push({id:uid(),userId,date,status:$("#astatus").value});save();attendance()}
