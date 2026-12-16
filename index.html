@@ -376,12 +376,12 @@ function markAtt(){const userId=$("#astaff").value,date=$("#adate").value;if(!us
 function punchList(list){return list.length?list.map(p=>`<div class="row" style="border-bottom:1px solid #eee;padding:8px 0">
  ${p.photo?`<img class="thumb" src="${p.photo}">`:""}<div><b>${esc(db.users.find(u=>u.id===p.userId)?.name||"")}</b> — Punch ${p.type}<br>${new Date(p.time).toLocaleString()}
  ${p.lat?`<br><a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Open in Google Maps</a>`:""} ${p.note?"<br>"+esc(p.note):""}</div></div>`).join(""):"<p class=muted>No punches yet.</p>"}
-function cameraBox(){return `<div class="card"><h3>Selfie (optional)</h3><video id="cam" autoplay playsinline></video>
+function cameraBox(){return `<div class="card"><h3>Selfie (optional)</h3><video id="cam" autoplay playsinline muted></video>
  <div class="row"><button class="secondary" onclick="startCam()">Open Camera</button><button class="secondary" onclick="snap()">Take Selfie</button>
  <label class="badge">Or upload photo <input type="file" accept="image/*" capture="user" onchange="filePhoto(this)" style="width:auto"></label></div>
  <div id="photoprev">${photoData?`<img class="thumb" src="${photoData}">`:""}</div>
  <p class="muted">Camera/GPS need browser permission; on some phones they only work on https or localhost. You can still punch without a photo in this trial.</p></div>`}
-async function startCam(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}});$("#cam").srcObject=stream}catch(e){alert("Camera not available: "+e.message)}}
+async function startCam(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"user"}},audio:false});const v=$("#cam");v.srcObject=stream;await v.play()}catch(e){alert("Camera permission allow pannunga. Illana keezha photo upload use pannunga. "+e.message)}}
 function snap(){const v=$("#cam");if(!v.videoWidth)return alert("Open camera first");
  const c=document.createElement("canvas");c.width=320;c.height=320*v.videoHeight/v.videoWidth;c.getContext("2d").drawImage(v,0,0,c.width,c.height);
  photoData=c.toDataURL("image/jpeg",.7);$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`}
