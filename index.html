@@ -106,9 +106,10 @@ async function forgotOwner(){
 async function onlineStaff(){
  const ownerEmail="",email=$("#semail2").value.trim().toLowerCase(),pass=$("#spass2").value,err=$("#serr");
  if(!email||!pass)return err.textContent="Enter your staff email and password.";
- err.textContent="Connecting…";
+ err.textContent="Checking location…";
+ const gps=await new Promise(r=>getGPS(r));err.textContent="Connecting…";
  try{
-  const j=await sbFetch("/rest/v1/rpc/staff_login",{method:"POST",body:JSON.stringify({p_owner_email:ownerEmail,p_staff_email:email,p_password:pass})},false);
+  const j=await sbFetch("/rest/v1/rpc/staff_login_geo",{method:"POST",body:JSON.stringify({p_staff_email:email,p_password:pass,p_lat:gps?gps.lat:null,p_lng:gps?gps.lng:null})},false);
   const r=Array.isArray(j)?j[0]:j;
   if(!r||!r.token)throw new Error("Staff login failed. Ask owner to set your online password in Staff screen.");
   online={type:"staff",token:r.token,ownerEmail,staffId:r.staff_id};localStorage.setItem(AKEY,JSON.stringify(online));
@@ -394,7 +395,12 @@ function my(){
  ${cameraBox()}<div class="card"><h3>My punches</h3>${punchList(db.punches.filter(p=>p.userId===u.id).slice().reverse())}</div>`;
 }
 function punch(type){getGPS(g=>{let note="";
- if(type==="in"&&db.shop.lat&&g){const d=distM(Number(db.shop.lat),Number(db.shop.lng),g.lat,g.lng);
+ const marketing=me().role==="sales_marketing";
+ if(marketing&&!photoData)return alert("Take selfie first, then punch.");
+ if(!marketing&&type==="in"){
+  if(!db.shop.lat)return alert("Owner must set shop location first.");
+  if(!g)return alert("Turn on location. Shop staff can punch in only at shop location.");
+  const d=distM(Number(db.shop.lat),Number(db.shop.lng),g.lat,g.lng);
   if(d>Number(db.shop.radius||500))return alert("Outside shop area ("+Math.round(d)+"m). Punch-in rejected.");
   note=Math.round(d)+"m from shop";}
  db.punches.push({id:uid(),userId:me().id,date:today(),type,time:new Date().toISOString(),photo:photoData,lat:g?.lat||"",lng:g?.lng||"",note});

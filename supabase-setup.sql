@@ -226,3 +226,30 @@ begin
 end $$;
 revoke all on function public.delete_staff_credential(text) from public;
 grant execute on function public.delete_staff_credential(text) to authenticated;
+
+create or replace function public.staff_login_geo(p_staff_email text, p_password text, p_lat double precision, p_lng double precision)
+returns table(token uuid, staff_id text, name text, role text, salary numeric, permissions jsonb, data jsonb)
+language plpgsql security definer set search_path = public as $$
+declare c public.staff_credentials%rowtype; v_token uuid; shop jsonb; slat double precision; slng double precision; rad double precision; d double precision;
+begin
+  select * into c from public.staff_credentials where email = lower(trim(p_staff_email)) limit 1;
+  if not found or c.pass_hash <> extensions.crypt(p_password, c.pass_hash) then
+    raise exception 'wrong staff email or password';
+  end if;
+  if c.role <> 'sales_marketing' then
+    select data->'shop' into shop from public.shop_data where owner_id=c.owner_id;
+    slat := nullif(shop->>'lat','')::double precision;
+    slng := nullif(shop->>'lng','')::double precision;
+    rad := coalesce(nullif(shop->>'radius','')::double precision,500);
+    if slat is null or slng is null then raise exception 'Owner must set shop location first'; end if;
+    if p_lat is null or p_lng is null then raise exception 'Turn on location. Staff can login only at shop location'; end if;
+    d := 6371000*2*asin(sqrt(sin(radians(p_lat-slat)/2)^2+cos(radians(slat))*cos(radians(p_lat))*sin(radians(p_lng-slng)/2)^2));
+    if d > rad then raise exception 'Outside shop location (% m). Staff login allowed only at shop', round(d); end if;
+  end if;
+  insert into public.staff_sessions(owner_id, staff_id) values (c.owner_id, c.staff_id)
+  returning staff_sessions.token into v_token;
+  return query select v_token, c.staff_id, c.name, c.role, c.salary, c.permissions,
+                      public.staff_filtered_data(c.owner_id, c.staff_id, c.permissions);
+end $$;
+revoke all on function public.staff_login_geo(text,text,double precision,double precision) from public;
+grant execute on function public.staff_login_geo(text,text,double precision,double precision) to anon, authenticated;
