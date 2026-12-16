@@ -104,8 +104,8 @@ async function forgotOwner(){
   $("#oerr").textContent="Password reset email sent if this account exists. Check inbox/spam."}catch(e){$("#oerr").textContent=e.message}
 }
 async function onlineStaff(){
- const ownerEmail=$("#sowner").value.trim().toLowerCase(),email=$("#semail2").value.trim().toLowerCase(),pass=$("#spass2").value,err=$("#serr");
- if(!ownerEmail||!email||!pass)return err.textContent="Enter shop owner email, your staff email and password.";
+ const ownerEmail="",email=$("#semail2").value.trim().toLowerCase(),pass=$("#spass2").value,err=$("#serr");
+ if(!email||!pass)return err.textContent="Enter your staff email and password.";
  err.textContent="Connecting…";
  try{
   const j=await sbFetch("/rest/v1/rpc/staff_login",{method:"POST",body:JSON.stringify({p_owner_email:ownerEmail,p_staff_email:email,p_password:pass})},false);
@@ -115,7 +115,7 @@ async function onlineStaff(){
   db=Object.assign(blank(),r.data||{});
   if(!db.users.some(u=>u.id===r.staff_id))db.users.push({id:r.staff_id,name:r.name,email,role:r.role,salary:r.salary||0,permissions:r.permissions||{}});
   localStorage.setItem(KEY,JSON.stringify(db));staffBaseline=JSON.stringify(db);
-  setSync("Online staff: connected to "+ownerEmail);setSession(db.users.find(u=>u.id===r.staff_id));
+  setSync("Online staff: connected");setSession(db.users.find(u=>u.id===r.staff_id));
  }catch(e){err.textContent=e.message}
 }
 function queueStaffDiff(){
@@ -170,26 +170,23 @@ function render(){
  $("#nav").innerHTML=tabs.map(t=>`<button class="${view===t[0]?'active':''}" onclick="view='${t[0]}';render()">${t[1]}</button>`).join("");
  ({dashboard,billing,items,parties,purchases,expenses,reports,staff,attendance,visits,settings,my,mySalary,myVisits})[view==="mysalary"?"mySalary":view==="myvisits"?"myVisits":view]();
 }
-let loginTab="owner";
+let loginTab="owner", ownerMode="login";
 function authView(){
  const hasOwner=db.users.some(u=>u.role==="owner");
  $("#app").innerHTML=`
  <div class="row" style="margin-bottom:12px"><button class="${loginTab==="owner"?"":"secondary"}" onclick="loginTab='owner';authView()">Owner Login</button><button class="${loginTab==="staff"?"":"secondary"}" onclick="loginTab='staff';authView()">Staff Login</button></div>
  ${loginTab==="owner"?`
- <div class="card"><h2>Online Owner Login</h2>
+ <div class="card"><h2>${ownerMode==="signup"?"Create Owner Account":"Owner Login"}</h2>
  <p class="muted">Shop data syncs to the cloud. Login with the same email on any phone/computer and your shop data comes back. Staff use the Staff Online Login below.</p>
- <div class="grid"><div><label>Shop name (new account)</label><input id="oshop" placeholder="My Shop"></div>
- <div><label>Your name (new account)</label><input id="oname" placeholder="Owner name"></div></div>
+ ${ownerMode==="signup"?`<div class="grid"><div><label>Shop name</label><input id="oshop" placeholder="My Shop"></div><div><label>Your name</label><input id="oname" placeholder="Owner name"></div></div>`:""}
  <label>Owner email</label><input id="oemail" type="email" autocomplete="username">
  <label>Password</label><input id="opass" type="password" autocomplete="current-password">
- <div class="row"><button onclick="onlineOwner('login')">Login Online</button>
- <button class="secondary" onclick="onlineOwner('signup')">Create Online Account</button>
+ <div class="row">${ownerMode==="login"?`<button onclick="onlineOwner('login')">Login</button><button class="secondary" onclick="ownerMode='signup';authView()">Create Account</button>`:`<button onclick="onlineOwner('signup')">Create Account</button><button class="secondary" onclick="ownerMode='login';authView()">Back to Login</button>`}
  <button class="secondary" onclick="forgotOwner()">Forgot password (email)</button></div>
- <p id="oerr"></p><div class="row"><a href="https://github.com/ccheran10/simple-ledger/archive/refs/heads/main.zip"><button class="secondary" type="button">Download App (ZIP)</button></a></div><p class="muted">Download: unzip, open index.html. Or bookmark this page / Add to Home Screen.</p></div>
+ <p id="oerr"></p><div class="row"><a href="https://github.com/ccheran10/simple-ledger/archive/refs/heads/main.zip"><button class="secondary" type="button">Download App</button></a></div><p class="muted">Or bookmark this page / Add to Home Screen.</p></div>
 `:`
  <div class="card"><h2>Staff Online Login</h2>
  <p class="muted">Owner must first set your online password in the Staff screen. You will see only your attendance/salary/visits and the sections owner allowed you.</p>
- <label>Shop owner email</label><input id="sowner" type="email">
  <label>Your staff email</label><input id="semail2" type="email" autocomplete="username">
  <label>Your password</label><input id="spass2" type="password" autocomplete="current-password">
  <button onclick="onlineStaff()">Staff Login Online</button><p id="serr"></p></div>`}

@@ -121,10 +121,16 @@ returns table(token uuid, staff_id text, name text, role text, salary numeric, p
 language plpgsql security definer set search_path = public as $$
 declare v_owner uuid; c public.staff_credentials%rowtype; v_token uuid;
 begin
-  select id into v_owner from auth.users where lower(email) = lower(trim(p_owner_email));
-  if v_owner is null then raise exception 'shop not found'; end if;
-  select * into c from public.staff_credentials
-   where owner_id = v_owner and email = lower(trim(p_staff_email));
+  if coalesce(trim(p_owner_email),'') <> '' then
+    select id into v_owner from auth.users where lower(email) = lower(trim(p_owner_email));
+    if v_owner is null then raise exception 'shop not found'; end if;
+    select * into c from public.staff_credentials
+     where owner_id = v_owner and email = lower(trim(p_staff_email));
+  else
+    select * into c from public.staff_credentials
+     where email = lower(trim(p_staff_email)) limit 1;
+    v_owner := c.owner_id;
+  end if;
   if not found or c.pass_hash <> crypt(p_password, c.pass_hash) then
     raise exception 'wrong staff email or password';
   end if;
