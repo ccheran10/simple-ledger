@@ -237,7 +237,7 @@ begin
     raise exception 'wrong staff email or password';
   end if;
   if c.role <> 'sales_marketing' then
-    select data->'shop' into shop from public.shop_data where owner_id=c.owner_id;
+    select sd.data->'shop' into shop from public.shop_data sd where sd.owner_id=c.owner_id;
     slat := nullif(shop->>'lat','')::double precision;
     slng := nullif(shop->>'lng','')::double precision;
     rad := coalesce(nullif(shop->>'radius','')::double precision,500);
