@@ -205,3 +205,9 @@ begin
 end $$;
 revoke all on function public.staff_update_task(uuid,text,text) from public;
 grant execute on function public.staff_update_task(uuid,text,text) to anon, authenticated;
+
+grant select, insert, update, delete on public.shop_data to authenticated;
+grant execute on function public.set_staff_credential(text,text,text,text,text,numeric,jsonb) to authenticated;
+grant execute on function public.staff_login(text,text,text) to anon, authenticated;
+grant execute on function public.staff_append(uuid,text,jsonb) to anon, authenticated;
+grant execute on function public.staff_update_task(uuid,text,text) to anon, authenticated;

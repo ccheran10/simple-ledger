@@ -17,7 +17,7 @@ label{font-size:13px;font-weight:650;color:#475569}table{width:100%;border-colla
 img.thumb{width:90px;height:90px;object-fit:cover;border-radius:10px}video{width:100%;max-width:420px;border-radius:12px;background:#111}
 @media print{header,nav,.noprint{display:none}main{padding:0}.card{box-shadow:none}}
 </style></head><body>
-<header><div><h1>Simple Ledger</h1><small>Billing &amp; Staff — online sync + offline demo</small></div><div id="who"></div><div id="sync" style="font-size:13px"></div></header>
+<header><div><h1>Simple Ledger</h1><small>Billing &amp; Staff — online</small></div><div id="who"></div><div id="sync" style="font-size:13px"></div></header>
 <nav id="nav"></nav><main id="app"></main>
 <script>
 "use strict";
@@ -31,7 +31,7 @@ let db=load(), session=JSON.parse(localStorage.getItem(SKEY)||"null"), view="das
 const SB_URL="https://khpzuqlrqvxcukcokhmr.supabase.co", SB_KEY="sb_publishable_SRsNv7O7FvxJZQ9-X_423g_AhGCpyHc";
 const AKEY="simpleLedgerOnlineV1";
 let online=JSON.parse(localStorage.getItem(AKEY)||"null"); // {type:"owner",access,refresh,uid,email} | {type:"staff",token,ownerEmail,staffId}
-let syncState=online?"Online: signed in":"Offline / demo mode", syncTimer=null, staffBaseline=null, staffPending=[];
+let syncState=online?"Online: signed in":"Online", syncTimer=null, staffBaseline=null, staffPending=[];
 function setSync(t){syncState=t;const e=$("#sync");if(e)e.textContent=t}
 async function sbFetch(path,opts={},auth=true){
  const h={apikey:SB_KEY,"Content-Type":"application/json",...(opts.headers||{})};
@@ -148,11 +148,11 @@ async function setStaffOnlinePassword(id){
 async function syncNow(){
  try{if(online?.type==="owner"){await pushCloud();alert("Saved to cloud.")}
  else if(online?.type==="staff"){queueStaffDiff();await flushStaff();alert("Staff updates sent. Reload by logging in again to see owner changes.")}
- else alert("You are in offline/demo mode.")}catch(e){alert(e.message)}
+ else alert("Login online first.")}catch(e){alert(e.message)}
 }
 function logoutAll(){
  if(online?.type==="owner")sbFetch("/auth/v1/logout",{method:"POST",body:"{}"}).catch(()=>{});
- online=null;localStorage.removeItem(AKEY);staffBaseline=null;staffPending=[];setSync("Offline / demo mode");setSession(null);
+ online=null;localStorage.removeItem(AKEY);staffBaseline=null;staffPending=[];setSync("Online");setSession(null);
 }
 function distM(a,b,c,d){const R=6371000,x=(c-a)*Math.PI/180,y=(d-b)*Math.PI/180;const q=Math.sin(x/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(q))}
 function partyDue(id){const p=db.parties.find(x=>x.id===id);if(!p)return 0;let d=Number(p.opening||0);
@@ -454,7 +454,7 @@ function settings(){
  <div><label>Punch radius (metres)</label><input id="radius" type="number" value="${db.shop.radius||500}"></div></div>
  <div class="row"><button onclick="saveSettings()">Save Settings</button>
  <button class="secondary" onclick="pinHere()">Pin shop at my current location</button></div></div>
- <div class="card"><h3>Backup</h3><p class="muted">Online owner data syncs to cloud automatically. Offline/demo data lives in this browser only. Download backup regularly anyway.</p>
+ <div class="card"><h3>Backup</h3><p class="muted">Online owner data syncs to cloud automatically.  Download backup regularly anyway.</p>
  <div class="row"><button onclick="download('simple-ledger-backup.json',JSON.stringify(db,null,2),'application/json')">Download Backup JSON</button>
  <label class="badge">Import backup <input type="file" accept=".json" onchange="importBackup(this)" style="width:auto"></label>
  <button class="danger" onclick="resetAll()">Erase all trial data</button></div></div>`;
