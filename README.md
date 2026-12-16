@@ -56,3 +56,13 @@ email service, and backups.
 ## License
 
 MIT License — free for anyone to download, use for their own shop, modify and share. See LICENSE.
+
+## Online sync (Supabase)
+
+Hosted version: https://simple-ledger.pages.dev/
+
+- **Owner:** Create Online Account / Login Online with email + password. Shop data syncs to Supabase (`shop_data`, row-level security: owner only) and comes back on any device with the same login. Forgot password sends a reset email.
+- **Staff:** Owner logs in Online, then in Staff screen clicks **Set online password** for each staff member (new staff added while owner is Online are enabled automatically). Staff then use **Staff Online Login** with shop owner email + staff email + that password on their own phone. Staff see only their own attendance/salary/visits plus sections the owner allowed; their punches/visits/bills/expenses/purchases sync back to the owner.
+- **Offline / Demo mode** still works with no account; data stays in that browser only.
+- One-time backend setup: run `supabase-setup.sql` in the Supabase SQL Editor.
+- Note: owner edits are last-write-wins if the same shop is edited on two devices at the same time; use one device at a time or press Sync now. Photos are stored inside the shop data, so very many selfie photos will grow the database.

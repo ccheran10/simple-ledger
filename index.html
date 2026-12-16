@@ -17,7 +17,7 @@ label{font-size:13px;font-weight:650;color:#475569}table{width:100%;border-colla
 img.thumb{width:90px;height:90px;object-fit:cover;border-radius:10px}video{width:100%;max-width:420px;border-radius:12px;background:#111}
 @media print{header,nav,.noprint{display:none}main{padding:0}.card{box-shadow:none}}
 </style></head><body>
-<header><div><h1>Simple Ledger</h1><small>Billing &amp; Staff — offline trial version</small></div><div id="who"></div></header>
+<header><div><h1>Simple Ledger</h1><small>Billing &amp; Staff — online sync + offline demo</small></div><div id="who"></div><div id="sync" style="font-size:13px"></div></header>
 <nav id="nav"></nav><main id="app"></main>
 <script>
 "use strict";
@@ -28,13 +28,132 @@ const today=()=>new Date().toISOString().slice(0,10), monthNow=()=>today().slice
 const money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2});
 const hash=s=>{let h=5381;for(const c of String(s))h=((h<<5)+h+c.charCodeAt(0))>>>0;return "h"+h.toString(16)};
 let db=load(), session=JSON.parse(localStorage.getItem(SKEY)||"null"), view="dashboard", cart=[], photoData="", gps=null, stream=null, visitTaskId="";
+const SB_URL="https://khpzuqlrqvxcukcokhmr.supabase.co", SB_KEY="sb_publishable_SRsNv7O7FvxJZQ9-X_423g_AhGCpyHc";
+const AKEY="simpleLedgerOnlineV1";
+let online=JSON.parse(localStorage.getItem(AKEY)||"null"); // {type:"owner",access,refresh,uid,email} | {type:"staff",token,ownerEmail,staffId}
+let syncState=online?"Online: signed in":"Offline / demo mode", syncTimer=null, staffBaseline=null, staffPending=[];
+function setSync(t){syncState=t;const e=$("#sync");if(e)e.textContent=t}
+async function sbFetch(path,opts={},auth=true){
+ const h={apikey:SB_KEY,"Content-Type":"application/json",...(opts.headers||{})};
+ if(auth&&online?.type==="owner")h.Authorization="Bearer "+online.access;
+ const r=await fetch(SB_URL+path,{...opts,headers:h});
+ const txt=await r.text();let j=null;try{j=JSON.parse(txt)}catch(e){}
+ if(!r.ok)throw new Error(j?.msg||j?.message||j?.error_description||j?.hint||("HTTP "+r.status+" "+txt.slice(0,160)));
+ return j;
+}
+async function refreshOwner(){
+ if(online?.type!=="owner"||!online.refresh)return false;
+ try{const j=await sbFetch("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:JSON.stringify({refresh_token:online.refresh})},false);
+  online.access=j.access_token;online.refresh=j.refresh_token;localStorage.setItem(AKEY,JSON.stringify(online));return true}catch(e){return false}
+}
+async function sbOwner(path,opts={}){
+ try{return await sbFetch(path,opts)}catch(e){
+  if(/jwt|token|401/i.test(e.message)&&await refreshOwner())return sbFetch(path,opts);throw e}
+}
 function blank(){return{shop:{name:"My Shop",gstin:"",state:"Tamil Nadu",upi:"",lat:"",lng:"",radius:500},users:[],items:[],parties:[],bills:[],purchases:[],expenses:[],payments:[],attendance:[],punches:[],visits:[],tasks:[],advances:[]}}
 function load(){try{return Object.assign(blank(),JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){return blank()}}
-function save(){localStorage.setItem(KEY,JSON.stringify(db))}
+function save(){localStorage.setItem(KEY,JSON.stringify(db));
+ if(online?.type==="owner"){setSync("Online: saving…");clearTimeout(syncTimer);syncTimer=setTimeout(()=>pushCloud().catch(e=>setSync("Online: save failed — "+e.message)),700)}
+ else if(online?.type==="staff"){queueStaffDiff()}}
 function me(){return db.users.find(u=>u.id===session?.userId)}
 function isOwner(){return me()?.role==="owner"}
 function can(p){const u=me();return u&&(u.role==="owner"||u.permissions?.[p])}
 function setSession(u){session=u?{userId:u.id}:null;localStorage.setItem(SKEY,JSON.stringify(session));render()}
+async function pushCloud(){
+ if(online?.type!=="owner")return;
+ await sbOwner("/rest/v1/shop_data",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+  body:JSON.stringify({owner_id:online.uid,data:db,updated_at:new Date().toISOString()})});
+ setSync("Online: saved "+new Date().toLocaleTimeString());
+}
+async function pullCloud(){
+ const rows=await sbOwner("/rest/v1/shop_data?select=data,updated_at&owner_id=eq."+online.uid);
+ return rows&&rows[0]?rows[0]:null;
+}
+async function afterOwnerAuth(email,shopName,ownerName){
+ const cloud=await pullCloud();
+ if(cloud&&cloud.data&&Object.keys(cloud.data).length){
+  if(db.bills.length||db.users.some(u=>u.role==="owner"&&u.email!==email)){
+   if(!confirm("Cloud shop data found for "+email+". Load cloud data on this device? Local data here will be replaced (download a backup first if needed).")){setSync("Online: signed in, cloud NOT loaded");return}}
+  db=Object.assign(blank(),cloud.data);
+ }else{
+  if(shopName)db.shop.name=shopName;
+  await pushCloud();
+ }
+ let u=db.users.find(x=>x.role==="owner"&&x.email===email)||db.users.find(x=>x.role==="owner");
+ if(!u){u={id:uid(),name:ownerName||"Owner",email,pass:"",role:"owner",salary:0,permissions:{billing:1,purchase:1,expense:1}};db.users.push(u)}
+ u.email=email;localStorage.setItem(KEY,JSON.stringify(db));
+ setSync("Online: saved / loaded "+new Date().toLocaleTimeString());setSession(u);
+}
+async function onlineOwner(mode){
+ const email=$("#oemail").value.trim().toLowerCase(),pass=$("#opass").value,err=$("#oerr");
+ if(!email||pass.length<6)return err.textContent="Enter email and password (6+ characters).";
+ err.textContent="Connecting…";
+ try{
+  let j;
+  if(mode==="signup")j=await sbFetch("/auth/v1/signup",{method:"POST",body:JSON.stringify({email,password:pass})},false);
+  else j=await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email,password:pass})},false);
+  if(!j.access_token){err.textContent="Account created. If email confirmation is on, confirm from your inbox, then Login.";return}
+  online={type:"owner",access:j.access_token,refresh:j.refresh_token,uid:j.user.id,email};
+  localStorage.setItem(AKEY,JSON.stringify(online));
+  await afterOwnerAuth(email,$("#oshop")?.value,$("#oname")?.value);
+ }catch(e){err.textContent=e.message}
+}
+async function forgotOwner(){
+ const email=$("#oemail").value.trim().toLowerCase();if(!email)return $("#oerr").textContent="Enter your email first.";
+ try{await sbFetch("/auth/v1/recover",{method:"POST",body:JSON.stringify({email})},false);
+  $("#oerr").textContent="Password reset email sent if this account exists. Check inbox/spam."}catch(e){$("#oerr").textContent=e.message}
+}
+async function onlineStaff(){
+ const ownerEmail=$("#sowner").value.trim().toLowerCase(),email=$("#semail2").value.trim().toLowerCase(),pass=$("#spass2").value,err=$("#serr");
+ if(!ownerEmail||!email||!pass)return err.textContent="Enter shop owner email, your staff email and password.";
+ err.textContent="Connecting…";
+ try{
+  const j=await sbFetch("/rest/v1/rpc/staff_login",{method:"POST",body:JSON.stringify({p_owner_email:ownerEmail,p_staff_email:email,p_password:pass})},false);
+  const r=Array.isArray(j)?j[0]:j;
+  if(!r||!r.token)throw new Error("Staff login failed. Ask owner to set your online password in Staff screen.");
+  online={type:"staff",token:r.token,ownerEmail,staffId:r.staff_id};localStorage.setItem(AKEY,JSON.stringify(online));
+  db=Object.assign(blank(),r.data||{});
+  if(!db.users.some(u=>u.id===r.staff_id))db.users.push({id:r.staff_id,name:r.name,email,role:r.role,salary:r.salary||0,permissions:r.permissions||{}});
+  localStorage.setItem(KEY,JSON.stringify(db));staffBaseline=JSON.stringify(db);
+  setSync("Online staff: connected to "+ownerEmail);setSession(db.users.find(u=>u.id===r.staff_id));
+ }catch(e){err.textContent=e.message}
+}
+function queueStaffDiff(){
+ if(!staffBaseline){staffBaseline=JSON.stringify(db);return}
+ const base=JSON.parse(staffBaseline),colls=["punches","visits","tasks","bills","expenses","purchases","payments"];
+ for(const c of colls){const known=new Set((base[c]||[]).map(x=>x.id));
+  for(const rec of db[c]||[])if(!known.has(rec.id)&&!staffPending.some(q=>q.rec.id===rec.id))staffPending.push({coll:c,rec})}
+ for(const t of db.tasks||[]){const b=(base.tasks||[]).find(x=>x.id===t.id);
+  if(b&&b.status!==t.status&&!staffPending.some(q=>q.taskId===t.id))staffPending.push({taskId:t.id,status:t.status})}
+ if(staffPending.length)flushStaff();
+}
+async function flushStaff(){
+ setSync("Online staff: sending "+staffPending.length+" update(s)…");
+ while(staffPending.length){const q=staffPending[0];
+  try{
+   if(q.taskId)await sbFetch("/rest/v1/rpc/staff_update_task",{method:"POST",body:JSON.stringify({p_token:online.token,p_task_id:q.taskId,p_status:q.status})},false);
+   else await sbFetch("/rest/v1/rpc/staff_append",{method:"POST",body:JSON.stringify({p_token:online.token,p_collection:q.coll,p_record:q.rec})},false);
+   staffPending.shift();
+  }catch(e){setSync("Online staff: send failed ("+e.message+") — kept on this device, will retry on next save");return}}
+ staffBaseline=JSON.stringify(db);setSync("Online staff: saved "+new Date().toLocaleTimeString());
+}
+async function setStaffOnlinePassword(id){
+ const u=db.users.find(x=>x.id===id);const pass=prompt("Set ONLINE password for "+u.name+" ("+u.email+"). Staff will use shop owner email + this email + this password on their own phone. 6+ characters:");
+ if(!pass)return;if(pass.length<6)return alert("6+ characters needed");
+ u.pass=hash(pass);save();
+ if(online?.type!=="owner")return alert("Saved on this device only. Login as Online Owner first, then set it again to enable staff phone login.");
+ try{await sbOwner("/rest/v1/rpc/set_staff_credential",{method:"POST",body:JSON.stringify({p_staff_id:u.id,p_email:u.email,p_password:pass,p_name:u.name,p_role:u.role,p_salary:u.salary||0,p_permissions:u.permissions||{}})});
+  alert("Online staff login enabled for "+u.email)}catch(e){alert("Could not enable online staff login: "+e.message)}
+}
+async function syncNow(){
+ try{if(online?.type==="owner"){await pushCloud();alert("Saved to cloud.")}
+ else if(online?.type==="staff"){queueStaffDiff();await flushStaff();alert("Staff updates sent. Reload by logging in again to see owner changes.")}
+ else alert("You are in offline/demo mode.")}catch(e){alert(e.message)}
+}
+function logoutAll(){
+ if(online?.type==="owner")sbFetch("/auth/v1/logout",{method:"POST",body:"{}"}).catch(()=>{});
+ online=null;localStorage.removeItem(AKEY);staffBaseline=null;staffPending=[];setSync("Offline / demo mode");setSession(null);
+}
 function distM(a,b,c,d){const R=6371000,x=(c-a)*Math.PI/180,y=(d-b)*Math.PI/180;const q=Math.sin(x/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(q))}
 function partyDue(id){const p=db.parties.find(x=>x.id===id);if(!p)return 0;let d=Number(p.opening||0);
  db.bills.filter(b=>b.partyId===id).forEach(b=>d+=b.total-b.paid);
@@ -42,7 +161,8 @@ function partyDue(id){const p=db.parties.find(x=>x.id===id);if(!p)return 0;let d
  db.payments.filter(x=>x.partyId===id).forEach(x=>d-=Number(x.amount||0));return d}
 function gstOf(lines){return lines.reduce((s,l)=>s+(l.qty*l.price*(l.gst||0)/100),0)}
 function render(){
- const u=me(); $("#who").innerHTML=u?esc(u.name)+" ("+esc(u.role)+') <button class="secondary" onclick="setSession(null)">Logout</button>':"";
+ const u=me(); $("#who").innerHTML=u?esc(u.name)+" ("+esc(u.role)+') <button class="secondary" onclick="syncNow()">Sync now</button> <button class="secondary" onclick="logoutAll()">Logout</button>':"";
+ setSync(syncState);
  if(!u){$("#nav").innerHTML="";return authView()}
  const tabs=isOwner()?[["dashboard","Dashboard"],["billing","Billing / POS"],["items","Items & Stock"],["parties","Parties & Dues"],["purchases","Purchases"],["expenses","Expenses"],["reports","Reports & GST"],["staff","Staff"],["attendance","Attendance & Salary"],["visits","Field Visits"],["settings","Settings & Backup"]]
  :[["my","My Attendance"],["mysalary","My Salary"],...(u.role==="sales_marketing"?[["myvisits","Field Visits"]]:[]),...(can("billing")?[["billing","Billing / POS"]]:[]),...(can("purchase")?[["purchases","Purchases"]]:[]),...(can("expense")?[["expenses","Expenses"]]:[])];
@@ -52,12 +172,29 @@ function render(){
 }
 function authView(){
  const hasOwner=db.users.some(u=>u.role==="owner");
- $("#app").innerHTML=`<div class="card"><h2>${hasOwner?"Login":"Create Owner Account"}</h2>
- <p class="muted">Data is saved only in this browser (localStorage). This trial has no cloud sync or email sending.</p>
+ $("#app").innerHTML=`
+ <div class="card"><h2>Online Owner Login</h2>
+ <p class="muted">Shop data syncs to the cloud. Login with the same email on any phone/computer and your shop data comes back. Staff use the Staff Online Login below.</p>
+ <div class="grid"><div><label>Shop name (new account)</label><input id="oshop" placeholder="My Shop"></div>
+ <div><label>Your name (new account)</label><input id="oname" placeholder="Owner name"></div></div>
+ <label>Owner email</label><input id="oemail" type="email" autocomplete="username">
+ <label>Password</label><input id="opass" type="password" autocomplete="current-password">
+ <div class="row"><button onclick="onlineOwner('login')">Login Online</button>
+ <button class="secondary" onclick="onlineOwner('signup')">Create Online Account</button>
+ <button class="secondary" onclick="forgotOwner()">Forgot password (email)</button></div>
+ <p id="oerr"></p></div>
+ <div class="card"><h2>Staff Online Login</h2>
+ <p class="muted">Owner must first set your online password in the Staff screen. You will see only your attendance/salary/visits and the sections owner allowed you.</p>
+ <label>Shop owner email</label><input id="sowner" type="email">
+ <label>Your staff email</label><input id="semail2" type="email" autocomplete="username">
+ <label>Your password</label><input id="spass2" type="password" autocomplete="current-password">
+ <button onclick="onlineStaff()">Staff Login Online</button><p id="serr"></p></div>
+ <div class="card"><h2>Offline / Demo Mode</h2>
+ <p class="muted">No cloud sync. Data stays only in this browser. ${hasOwner?"Login with the local account on this device.":"Create a local owner account on this device."}</p>
  ${hasOwner?"":'<label>Shop name</label><input id="shop" placeholder="My Shop"><label>Your name</label><input id="name" placeholder="Owner name">'}
  <label>Email</label><input id="email" type="email" autocomplete="username">
  <label>Password</label><input id="pass" type="password" autocomplete="current-password">
- <div class="row"><button onclick="auth(${hasOwner})">${hasOwner?"Login":"Create & Login"}</button>
+ <div class="row"><button class="secondary" onclick="auth(${hasOwner})">${hasOwner?"Offline Login":"Create Offline & Login"}</button>
  <button class="secondary" onclick="loadDemo()">Load DEMO data</button></div>
  <p class="muted">Demo login (labelled demo only): demo@simpleledger.local / demo123</p><p id="err"></p></div>`;
 }
@@ -200,12 +337,16 @@ function staff(){
  <div class="card"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Salary</th><th>Advance ₹</th><th></th></tr>
  ${db.users.filter(u=>u.role!=="owner").map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${money(u.salary)}</td>
  <td><input id="adv-${u.id}" type="number" style="width:100px;display:inline"> <button class="secondary" onclick="addAdvance('${u.id}')">Give</button></td>
- <td><button class="danger" onclick="del('users','${u.id}')">Delete</button></td></tr>`).join("")}</table></div>`;
+ <td><button class="secondary" onclick="setStaffOnlinePassword('${u.id}')">Set online password</button> <button class="danger" onclick="del('users','${u.id}')">Delete</button></td></tr>`).join("")}</table><p class="muted">For staff phone login: owner logs in Online, clicks "Set online password" for each staff, staff then use owner email + staff email + that password. New staff added while owner is Online are enabled automatically.</p></div>`;
 }
 function addStaff(){const email=$("#semail").value.trim().toLowerCase();if(!email||$("#spass").value.length<6)return alert("Email + 6+ char password needed");
  if(db.users.some(u=>u.email===email))return alert("Email already used");
  db.users.push({id:uid(),name:$("#sname").value||email,email,pass:hash($("#spass").value),role:$("#srole").value,salary:Number($("#ssalary").value||0),
- permissions:{billing:$("#permb").checked,purchase:$("#permp").checked,expense:$("#perme").checked}});save();staff()}
+ permissions:{billing:$("#permb").checked,purchase:$("#permp").checked,expense:$("#perme").checked}});
+ const nu=db.users[db.users.length-1],plain=$("#spass").value;save();staff();
+ if(online?.type==="owner")sbOwner("/rest/v1/rpc/set_staff_credential",{method:"POST",body:JSON.stringify({p_staff_id:nu.id,p_email:nu.email,p_password:plain,p_name:nu.name,p_role:nu.role,p_salary:nu.salary||0,p_permissions:nu.permissions})})
+  .then(()=>alert("Staff added + online phone login enabled for "+nu.email))
+  .catch(e=>alert("Staff added on this device; online login not enabled: "+e.message));}
 function addAdvance(id){const a=Number(document.getElementById("adv-"+id).value||0);if(a>0){db.advances.push({id:uid(),userId:id,amount:a,date:today()});save();alert("Advance saved")}}
 function salaryCalc(userId,month){
  const u=db.users.find(x=>x.id===userId),daily=(u?.salary||0)/30;let days=0,extraHrs=0;
@@ -316,7 +457,7 @@ function settings(){
  <div><label>Punch radius (metres)</label><input id="radius" type="number" value="${db.shop.radius||500}"></div></div>
  <div class="row"><button onclick="saveSettings()">Save Settings</button>
  <button class="secondary" onclick="pinHere()">Pin shop at my current location</button></div></div>
- <div class="card"><h3>Backup</h3><p class="muted">Trial data lives in this browser only. Download backup regularly; import restores it on another browser/device.</p>
+ <div class="card"><h3>Backup</h3><p class="muted">Online owner data syncs to cloud automatically. Offline/demo data lives in this browser only. Download backup regularly anyway.</p>
  <div class="row"><button onclick="download('simple-ledger-backup.json',JSON.stringify(db,null,2),'application/json')">Download Backup JSON</button>
  <label class="badge">Import backup <input type="file" accept=".json" onchange="importBackup(this)" style="width:auto"></label>
  <button class="danger" onclick="resetAll()">Erase all trial data</button></div></div>`;
