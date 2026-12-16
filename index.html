@@ -437,10 +437,11 @@ function visitList(list){return list.length?list.map(v=>`<div class="row" style=
 function myVisits(){
  const u=me(),tasks=db.tasks.filter(t=>t.userId===u.id&&t.status!=="done");
  $("#app").innerHTML=`<div class="card"><h2>Next-visit tasks</h2>${tasks.length?tasks.map(t=>`<p><b>${t.due}</b> — ${esc(t.note)} — ${t.status}
- ${t.status==="open"?`<button class="secondary" onclick="acceptTask('${t.id}')">Accept</button>`:`<button class="secondary" onclick="visitTaskId='${t.id}';render()">Record return visit</button>`}</p>`).join(""):"<p class=muted>No open tasks.</p>"}</div>
- ${visitForm()}<div class="card"><h3>My visits</h3>${visitList(db.visits.filter(v=>v.userId===u.id).slice().reverse())}</div>`;
+ ${t.status==="open"?`<button class="secondary" onclick="acceptTask('${t.id}')">Accept</button>`:`<button class="secondary" onclick="visitTaskId='${t.id}';render()">Record return visit</button> <button class="secondary" onclick="rescheduleTask('${t.id}')">Reschedule</button>`}</p>`).join(""):"<p class=muted>No open tasks.</p>"}</div>
+ ${visitForm()}<div class="card"><h3>My History — all my visits</h3>${visitList(db.visits.filter(v=>v.userId===u.id).slice().reverse())}</div>`;
 }
 function acceptTask(id){db.tasks.find(t=>t.id===id).status="accepted";save();render()}
+function rescheduleTask(id){const d=prompt('New next-visit date (YYYY-MM-DD)');if(!d)return;const t=db.tasks.find(x=>x.id===id);t.due=d;t.status='open';save();render();alert('Rescheduled to '+d)}
 function visits(){
  $("#app").innerHTML=`<div class="card"><h2>Sales & Marketing — Owner Monitor</h2>
  <h3>Open tasks</h3>${db.tasks.filter(t=>t.status!=="done").map(t=>`<p>${esc(db.users.find(u=>u.id===t.userId)?.name||"")} — ${t.due} — ${esc(t.note)} (${t.status})</p>`).join("")||"<p class=muted>None</p>"}
