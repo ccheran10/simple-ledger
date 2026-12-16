@@ -182,21 +182,14 @@ function authView(){
  <div class="row"><button onclick="onlineOwner('login')">Login Online</button>
  <button class="secondary" onclick="onlineOwner('signup')">Create Online Account</button>
  <button class="secondary" onclick="forgotOwner()">Forgot password (email)</button></div>
- <p id="oerr"></p></div>
+ <p id="oerr"></p><div class="row"><a href="https://github.com/ccheran10/simple-ledger/archive/refs/heads/main.zip"><button class="secondary" type="button">Download App (ZIP)</button></a></div><p class="muted">Download: unzip, open index.html. Or bookmark this page / Add to Home Screen.</p></div>
  <div class="card"><h2>Staff Online Login</h2>
  <p class="muted">Owner must first set your online password in the Staff screen. You will see only your attendance/salary/visits and the sections owner allowed you.</p>
  <label>Shop owner email</label><input id="sowner" type="email">
  <label>Your staff email</label><input id="semail2" type="email" autocomplete="username">
  <label>Your password</label><input id="spass2" type="password" autocomplete="current-password">
  <button onclick="onlineStaff()">Staff Login Online</button><p id="serr"></p></div>
- <div class="card"><h2>Offline / Demo Mode</h2>
- <p class="muted">No cloud sync. Data stays only in this browser. ${hasOwner?"Login with the local account on this device.":"Create a local owner account on this device."}</p>
- ${hasOwner?"":'<label>Shop name</label><input id="shop" placeholder="My Shop"><label>Your name</label><input id="name" placeholder="Owner name">'}
- <label>Email</label><input id="email" type="email" autocomplete="username">
- <label>Password</label><input id="pass" type="password" autocomplete="current-password">
- <div class="row"><button class="secondary" onclick="auth(${hasOwner})">${hasOwner?"Offline Login":"Create Offline & Login"}</button>
- <button class="secondary" onclick="loadDemo()">Load DEMO data</button></div>
- <p class="muted">Demo login (labelled demo only): demo@simpleledger.local / demo123</p><p id="err"></p></div>`;
+`;
 }
 function auth(hasOwner){
  const email=$("#email").value.trim().toLowerCase(),pass=$("#pass").value;
