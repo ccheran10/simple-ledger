@@ -146,8 +146,12 @@ async function setStaffOnlinePassword(id){
  try{await sbOwner("/rest/v1/rpc/set_staff_credential",{method:"POST",body:JSON.stringify({p_staff_id:u.id,p_email:u.email,p_password:pass,p_name:u.name,p_role:u.role,p_salary:u.salary||0,p_permissions:u.permissions||{}})});
   alert("Online staff login enabled for "+u.email)}catch(e){alert("Could not enable online staff login: "+e.message)}
 }
+async function ownerPullMerge(){if(online?.type!=="owner")return;const cloud=await pullCloud();if(!cloud?.data)return;const c=Object.assign(blank(),cloud.data);
+ ["punches","visits","bills","purchases","expenses","payments","attendance","tasks"].forEach(k=>{const ids=new Set((db[k]||[]).map(x=>x.id));(c[k]||[]).forEach(x=>{if(!ids.has(x.id))db[k].push(x)})});
+ localStorage.setItem(KEY,JSON.stringify(db));}
+setInterval(()=>{if(online?.type==="owner"&&me()?.role==="owner")ownerPullMerge().then(()=>{if(["visits","attendance","dashboard"].includes(view))render()}).catch(()=>{})},20000);
 async function syncNow(){
- try{if(online?.type==="owner"){await pushCloud();alert("Saved to cloud.")}
+ try{if(online?.type==="owner"){await ownerPullMerge();await pushCloud();render();alert("Synced — staff photos/visits loaded.")}
  else if(online?.type==="staff"){queueStaffDiff();await flushStaff();alert("Staff updates sent. Reload by logging in again to see owner changes.")}
  else alert("Login online first.")}catch(e){alert(e.message)}
 }
