@@ -331,7 +331,7 @@ function staff(){
  <div class="card"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Salary</th><th>Advance ₹</th><th></th></tr>
  ${db.users.filter(u=>u.role!=="owner").map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${money(u.salary)}</td>
  <td><input id="adv-${u.id}" type="number" style="width:100px;display:inline"> <button class="secondary" onclick="addAdvance('${u.id}')">Give</button></td>
- <td><button class="secondary" onclick="setStaffOnlinePassword('${u.id}')">Set online password</button> <button class="danger" onclick="del('users','${u.id}')">Delete</button></td></tr>`).join("")}</table><p class="muted">For staff phone login: owner logs in Online, clicks "Set online password" for each staff, staff then use owner email + staff email + that password. New staff added while owner is Online are enabled automatically.</p></div>`;
+ <td>${u.active===false?'<b>Inactive</b>':'Active'} <button class="secondary" onclick="toggleStaffActive('${u.id}')">${u.active===false?'Make Active':'Make Inactive'}</button> <button class="secondary" onclick="setStaffOnlinePassword('${u.id}')">Set online password</button> <button class="danger" onclick="removeStaff('${u.id}')">Remove</button></td></tr>`).join("")}</table><p class="muted">For staff phone login: owner logs in Online, clicks "Set online password" for each staff, staff then use staff email + that password. New staff added while owner is Online are enabled automatically.</p></div>`;
 }
 function addStaff(){const email=$("#semail").value.trim().toLowerCase();if(!email||$("#spass").value.length<6)return alert("Email + 6+ char password needed");
  if(db.users.some(u=>u.email===email))return alert("Email already used");
@@ -463,3 +463,11 @@ function resetAll(){if(confirm("Erase ALL trial data in this browser?")){localSt
 render();
 </script>
 </body></html>
+
+<script>/*staff-active*/
+async function toggleStaffActive(id){const u=db.users.find(x=>x.id===id);if(!u)return;u.active=u.active===false?true:false;save();staff();
+ if(u.active===false&&online?.type==="owner"){try{await sbOwner("/rest/v1/rpc/delete_staff_credential",{method:"POST",body:JSON.stringify({p_staff_id:id})})}catch(e){alert("Marked inactive. Online login removal: "+e.message)}}}
+async function removeStaff(id){if(!confirm("Remove this staff?"))return;
+ if(online?.type==="owner"){try{await sbOwner("/rest/v1/rpc/delete_staff_credential",{method:"POST",body:JSON.stringify({p_staff_id:id})})}catch(e){}}
+ db.users=db.users.filter(x=>x.id!==id);save();staff()}
+</script>

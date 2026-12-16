@@ -217,3 +217,12 @@ grant execute on function public.set_staff_credential(text,text,text,text,text,n
 grant execute on function public.staff_login(text,text,text) to anon, authenticated;
 grant execute on function public.staff_append(uuid,text,jsonb) to anon, authenticated;
 grant execute on function public.staff_update_task(uuid,text,text) to anon, authenticated;
+
+create or replace function public.delete_staff_credential(p_staff_id text)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+ delete from public.staff_sessions where owner_id=auth.uid() and staff_id=p_staff_id;
+ delete from public.staff_credentials where owner_id=auth.uid() and staff_id=p_staff_id;
+end $$;
+revoke all on function public.delete_staff_credential(text) from public;
+grant execute on function public.delete_staff_credential(text) to authenticated;
