@@ -360,7 +360,7 @@ function salaryCalc(userId,month){
 }
 function attendance(){
  const m=monthNow();
- $("#app").innerHTML=`<div class="card"><h2>Attendance (owner marks) & Salary — ${m}</h2>
+ $("#app").innerHTML=`<div class="card"><h2>Attendance — Owner can mark/change any date & Salary — ${m}</h2>
  <p class="muted">Sunday = paid Week Off by default. 8 hours = 1 day; extra hours paid pro-rata (hourly = daily salary ÷ 8).</p>
  <div class="grid"><div><label>Staff</label><select id="astaff">${db.users.filter(u=>u.role!=="owner").map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join("")}</select></div>
  <div><label>Date</label><input id="adate" type="date" value="${today()}"></div>
@@ -386,7 +386,7 @@ function snap(){const v=$("#cam");if(!v.videoWidth)return alert("Open camera fir
  const c=document.createElement("canvas");c.width=320;c.height=320*v.videoHeight/v.videoWidth;c.getContext("2d").drawImage(v,0,0,c.width,c.height);
  photoData=c.toDataURL("image/jpeg",.7);$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`}
 function filePhoto(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{photoData=r.result;$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`};r.readAsDataURL(f)}
-function getGPS(cb){if(!navigator.geolocation)return cb(null);navigator.geolocation.getCurrentPosition(p=>cb({lat:p.coords.latitude,lng:p.coords.longitude}),()=>cb(null),{timeout:6000})}
+function getGPS(cb){if(!navigator.geolocation)return cb(null);navigator.geolocation.getCurrentPosition(p=>cb({lat:p.coords.latitude,lng:p.coords.longitude}),()=>cb(null),{timeout:10000,enableHighAccuracy:true,maximumAge:0})}
 function my(){
  const u=me(),t=today(),pin=db.punches.find(p=>p.userId===u.id&&p.date===t&&p.type==="in"),pout=db.punches.find(p=>p.userId===u.id&&p.date===t&&p.type==="out");
  $("#app").innerHTML=`<div class="card"><h2>My Attendance — ${t}</h2>
@@ -403,7 +403,7 @@ function punch(type){getGPS(g=>{let note="";
   const d=distM(Number(db.shop.lat),Number(db.shop.lng),g.lat,g.lng);
   if(d>Number(db.shop.radius||500))return alert("Outside shop area ("+Math.round(d)+"m). Punch-in rejected.");
   note=Math.round(d)+"m from shop";}
- db.punches.push({id:uid(),userId:me().id,date:today(),type,time:new Date().toISOString(),photo:photoData,lat:g?.lat||"",lng:g?.lng||"",note});
+ if(!g)return alert("Turn on exact location. Punch location must be pinned.");db.punches.push({id:uid(),userId:me().id,date:today(),type,time:new Date().toISOString(),photo:photoData,lat:g.lat,lng:g.lng,note});
  photoData="";save();render()})}
 function mySalary(){const s=salaryCalc(me().id,monthNow());
  $("#app").innerHTML=`<div class="card"><h2>My Salary / Payslip — ${monthNow()}</h2>
