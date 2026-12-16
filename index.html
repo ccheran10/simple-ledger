@@ -466,7 +466,7 @@ function settings(){
 function saveSettings(){Object.assign(db.shop,{name:$("#shopname").value,gstin:$("#gstin").value,state:$("#state").value,upi:$("#upi").value,lat:$("#lat").value,lng:$("#lng").value,radius:Number($("#radius").value||500)});save();alert("Saved")}
 function pinHere(){getGPS(g=>{if(!g)return alert("Location not available");$("#lat").value=g.lat;$("#lng").value=g.lng;saveSettings()})}
 function importBackup(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{db=Object.assign(blank(),JSON.parse(t));save();setSession(null);alert("Backup imported. Please login.")})}
-async function resetAll(){if(!isOwner())return alert("Owner only");const pw=prompt("Enter owner password to erase ALL shop data");if(!pw)return;try{await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email:online.email,password:pw})},false)}catch(e){return alert("Wrong owner password. Data not erased.")}if(!confirm("Sure? All bills, staff, attendance will be erased."))return;const shop=db.shop;db=blank();db.shop=shop;db.users=[me()];save();alert("All shop data erased.");render()}
+async function resetAll(){if(!isOwner())return alert("Owner only");const pw=prompt("Enter owner password to erase ALL shop data");if(!pw)return;try{await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email:online.email,password:pw})},false)}catch(e){return alert("Wrong owner password. Data not erased.")}if(!confirm("Sure? All bills, staff, attendance will be erased."))return;const shop=db.shop,owner=me();db=blank();db.shop=shop;db.users=[owner];save();alert("All shop data erased. Fresh start ready.");view="dashboard";render()}
 render();
 </script>
 </body></html>
