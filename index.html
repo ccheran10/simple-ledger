@@ -171,7 +171,7 @@ function render(){
  $("#nav").innerHTML=tabs.map(t=>`<button class="${view===t[0]?'active':''}" onclick="view='${t[0]}';render()">${t[1]}</button>`).join("");
  ({dashboard,billing,items,parties,purchases,expenses,reports,staff,attendance,visits,settings,my,mySalary,myVisits})[view==="mysalary"?"mySalary":view==="myvisits"?"myVisits":view]();
 }
-let appRole=localStorage.getItem("simpleLedgerAppRole")||"";let loginTab=appRole||"owner", ownerMode="login";
+let appRole=(matchMedia("(display-mode: standalone)").matches?localStorage.getItem("simpleLedgerAppRole")||"":"");let loginTab=appRole||"owner", ownerMode="login";
 function authView(){
  const hasOwner=db.users.some(u=>u.role==="owner");
  $("#app").innerHTML=`
