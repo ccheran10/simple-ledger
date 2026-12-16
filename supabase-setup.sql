@@ -62,7 +62,7 @@ begin
   if length(coalesce(p_password,'')) < 6 then raise exception 'password too short'; end if;
   insert into public.staff_credentials(owner_id, staff_id, email, pass_hash, name, role, salary, permissions)
   values (auth.uid(), p_staff_id, lower(trim(p_email)),
-          crypt(p_password, gen_salt('bf')), coalesce(p_name,''),
+          extensions.crypt(p_password, extensions.gen_salt('bf')), coalesce(p_name,''),
           coalesce(p_role,'staff'), coalesce(p_salary,0), coalesce(p_permissions,'{}'::jsonb))
   on conflict (owner_id, staff_id) do update
     set email = excluded.email, pass_hash = excluded.pass_hash, name = excluded.name,
@@ -131,7 +131,7 @@ begin
      where email = lower(trim(p_staff_email)) limit 1;
     v_owner := c.owner_id;
   end if;
-  if not found or c.pass_hash <> crypt(p_password, c.pass_hash) then
+  if not found or c.pass_hash <> extensions.crypt(p_password, c.pass_hash) then
     raise exception 'wrong staff email or password';
   end if;
   insert into public.staff_sessions(owner_id, staff_id) values (v_owner, c.staff_id)
