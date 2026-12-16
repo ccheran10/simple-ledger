@@ -403,7 +403,7 @@ function snap(){const v=$("#cam");if(!v.videoWidth)return alert("Open camera fir
  const c=document.createElement("canvas");c.width=320;c.height=320*v.videoHeight/v.videoWidth;c.getContext("2d").drawImage(v,0,0,c.width,c.height);
  photoData=c.toDataURL("image/jpeg",.7);$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`}
 function filePhoto(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{photoData=r.result;$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`};r.readAsDataURL(f)}
-function getGPS(cb){if(!navigator.geolocation)return cb(null);let best=null,done=false;const fin=()=>{if(!done){done=true;cb(best)}};const id=navigator.geolocation.watchPosition(p=>{const c={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};if(!best||c.acc<best.acc)best=c;if(c.acc<=30){navigator.geolocation.clearWatch(id);fin()}},()=>{navigator.geolocation.clearWatch(id);fin()},{timeout:25000,enableHighAccuracy:true,maximumAge:0});setTimeout(()=>{navigator.geolocation.clearWatch(id);fin()},25000)}
+function getGPS(cb){if(!navigator.geolocation)return cb(null);let best=null,done=false;const fin=()=>{if(!done){done=true;cb(best)}};const id=navigator.geolocation.watchPosition(p=>{const c={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};if(!best||c.acc<best.acc)best=c;if(c.acc<=30){navigator.geolocation.clearWatch(id);fin()}},()=>{navigator.geolocation.clearWatch(id);fin()},{timeout:25000,enableHighAccuracy:true,maximumAge:0});setTimeout(()=>{navigator.geolocation.clearWatch(id);fin()},10000)}
 function my(){
  const u=me(),t=today(),pin=db.punches.find(p=>p.userId===u.id&&p.date===t&&p.type==="in"),pout=db.punches.find(p=>p.userId===u.id&&p.date===t&&p.type==="out");
  $("#app").innerHTML=`<div class="card"><h2>My Attendance — ${t}</h2>
@@ -442,7 +442,7 @@ function visitForm(){
  <label>Description (optional)</label><textarea id="vdesc"></textarea>
  <button onclick="submitVisit()">Submit Visit</button></div>${cameraBox()}`;
 }
-function submitVisit(){getGPS(g=>{
+function submitVisit(){const b=event?.target;if(b){b.disabled=true;b.textContent="Submitting… wait pannunga"}getGPS(g=>{
  const v={id:uid(),userId:me().id,date:today(),time:new Date().toISOString(),purpose:$("#vpurpose").value,person:$("#vperson").value,
  contact:$("#vcontact").value,mobile:$("#vmobile").value,desc:$("#vdesc").value,next:$("#vnext").value,photo:photoData,lat:g?.lat||"",lng:g?.lng||""};
  db.visits.push(v);
