@@ -74,7 +74,7 @@ async function afterOwnerAuth(email,shopName,ownerName){
  if(cloud&&cloud.data&&Object.keys(cloud.data).length){
   if(db.bills.length||db.users.some(u=>u.role==="owner"&&u.email!==email)){
    if(!confirm("Cloud shop data found for "+email+". Load cloud data on this device? Local data here will be replaced (download a backup first if needed).")){setSync("Online: signed in, cloud NOT loaded");return}}
-  db=Object.assign(blank(),cloud.data);
+  db=Object.assign(blank(),cloud.data);db.users=(db.users||[]).filter(Boolean);
  }else{
   if(shopName)db.shop.name=shopName;
   await pushCloud();
@@ -162,7 +162,7 @@ function partyDue(id){const p=db.parties.find(x=>x.id===id);if(!p)return 0;let d
  db.payments.filter(x=>x.partyId===id).forEach(x=>d-=Number(x.amount||0));return d}
 function gstOf(lines){return lines.reduce((s,l)=>s+(l.qty*l.price*(l.gst||0)/100),0)}
 function render(){
- const u=me(); $("#who").innerHTML=u?esc(u.name)+" ("+esc(u.role)+') <button class="secondary" onclick="downloadApp()">Download '+(u.role==="owner"?"Owner":"Staff")+' App</button> <button class="secondary" onclick="syncNow()">Sync now</button> <button class="secondary" onclick="logoutAll()">Logout</button>':"";
+ db.users=(db.users||[]).filter(Boolean);const u=me(); $("#who").innerHTML=u?esc(u.name)+" ("+esc(u.role)+') <button class="secondary" onclick="downloadApp()">Download '+(u.role==="owner"?"Owner":"Staff")+' App</button> <button class="secondary" onclick="syncNow()">Sync now</button> <button class="secondary" onclick="logoutAll()">Logout</button>':"";
  setSync(syncState);
  if(!u){$("#nav").innerHTML="";return authView()}
  const tabs=isOwner()?[["dashboard","Dashboard"],["billing","Billing / POS"],["items","Items & Stock"],["parties","Parties & Dues"],["purchases","Purchases"],["expenses","Expenses"],["reports","Reports & GST"],["staff","Staff"],["attendance","Attendance & Salary"],["visits","Field Visits"],["settings","Settings & Backup"]]
