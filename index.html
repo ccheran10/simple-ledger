@@ -165,11 +165,11 @@ function render(){
  db.users=(db.users||[]).filter(Boolean);const u=me(); $("#who").innerHTML=u?esc(u.name)+" ("+esc(u.role)+') <button class="secondary" onclick="downloadApp()">Download '+(u.role==="owner"?"Owner":"Staff")+' App</button> <button class="secondary" onclick="syncNow()">Sync now</button> <button class="secondary" onclick="logoutAll()">Logout</button>':"";
  setSync(syncState);
  if(!u){$("#nav").innerHTML="";return authView()}
- const tabs=isOwner()?[["dashboard","Dashboard"],["billing","Billing / POS"],["items","Items & Stock"],["parties","Parties & Dues"],["purchases","Purchases"],["expenses","Expenses"],["reports","Reports & GST"],["staff","Staff"],["attendance","Attendance & Salary"],["visits","Field Visits"],["settings","Settings & Backup"]]
- :[["my","My Attendance"],["mysalary","My Salary"],...(u.role==="sales_marketing"?[["myvisits","Field Visits"]]:[]),...(can("billing")?[["billing","Billing / POS"]]:[]),...(can("purchase")?[["purchases","Purchases"]]:[]),...(can("expense")?[["expenses","Expenses"]]:[])];
+ const tabs=isOwner()?[["dashboard","Dashboard"],["billing","Billing / POS"],["quotation","Quotation"],["accounts","Accounts"],["items","Items & Stock"],["parties","Parties & Dues"],["purchases","Purchases"],["expenses","Expenses"],["reports","Reports & GST"],["staff","Staff"],["attendance","Attendance & Salary"],["visits","Field Visits"],["settings","Settings & Backup"]]
+ :[["my","My Attendance"],["mysalary","My Salary"],...(u.role==="sales_marketing"?[["myvisits","Field Visits"]]:[]),...(can("billing")?[["billing","Billing / POS"]]:[]),...(can("purchase")?[["purchases","Purchases"]]:[]),...(can("expense")?[["expenses","Expenses"]]:[]),["quotation","Quotation"],["accounts","Accounts"],["items","Stock"],["parties","Dues"],["reports","GST & Reports"]];
  if(!tabs.some(t=>t[0]===view))view=tabs[0][0];
  $("#nav").innerHTML=tabs.map(t=>`<button class="${view===t[0]?'active':''}" onclick="view='${t[0]}';render()">${t[1]}</button>`).join("");
- ({dashboard,billing,items,parties,purchases,expenses,reports,staff,attendance,visits,settings,my,mySalary,myVisits})[view==="mysalary"?"mySalary":view==="myvisits"?"myVisits":view]();
+ ({dashboard,billing,quotation,accounts,items,parties,purchases,expenses,reports,staff,attendance,visits,settings,my,mySalary,myVisits})[view==="mysalary"?"mySalary":view==="myvisits"?"myVisits":view]();
 }
 let appRole=(matchMedia("(display-mode: standalone)").matches?localStorage.getItem("simpleLedgerAppRole")||"":"");let loginTab=appRole||"owner", ownerMode="login";
 function authView(){
@@ -223,6 +223,11 @@ function dashboard(){
  <div class="card"><h3>Recent bills</h3>${billTable(db.bills.slice(-8).reverse())}</div>`;
 }
 function billTable(list){return list.length?`<table><tr><th>No</th><th>Date</th><th>Party</th><th>Total</th><th>Paid</th><th>Mode</th><th></th></tr>${list.map(b=>`<tr><td>${esc(b.no)}</td><td>${b.date}</td><td>${esc(db.parties.find(p=>p.id===b.partyId)?.name||"Walk-in")}</td><td>${money(b.total)}</td><td>${money(b.paid)}</td><td>${esc(b.mode)}</td><td><button class="secondary" onclick="printBill('${b.id}')">Print</button></td></tr>`).join("")}</table>`:"<p class=muted>No bills yet.</p>"}
+
+function quotation(){db.quotations=db.quotations||[];$("#app").innerHTML=`<div class="card"><h2>Quotation</h2><div class="grid"><div><label>Customer</label><input id="qname"></div><div><label>Item / details</label><input id="qitem"></div><div><label>Amount</label><input id="qamt" type="number"></div></div><button onclick="addQuote()">Add Quotation</button></div><div class="card"><h3>Quotations</h3>${db.quotations.slice().reverse().map(q=>`<p><b>${esc(q.name)}</b> — ${esc(q.item)} — ${money(q.amount)} <span class="muted">${q.date}</span></p>`).join("")||"<p class=muted>No quotations yet.</p>"}</div>`}
+function addQuote(){db.quotations=db.quotations||[];db.quotations.push({id:uid(),date:today(),name:$("#qname").value,item:$("#qitem").value,amount:Number($("#qamt").value||0)});save();quotation()}
+function accounts(){const modes={};(db.payments||[]).forEach(x=>{modes[x.mode||"Cash"]=(modes[x.mode||"Cash"]||0)+Number(x.amount||0)});const bills=db.bills.reduce((a,b)=>a+b.paid,0),exp=db.expenses.reduce((a,b)=>a+Number(b.amount||0),0),pur=db.purchases.reduce((a,b)=>a+b.paid,0);
+$("#app").innerHTML=`<div class="card"><h2>Accounts</h2><p>Money received (bills paid): <b>${money(bills)}</b></p><p>Money paid (purchases): <b>${money(pur)}</b></p><p>Expenses: <b>${money(exp)}</b></p><p>Balance: <b>${money(bills-pur-exp)}</b></p><h3>By account / mode</h3>${Object.entries(modes).map(([k,v])=>`<p>${esc(k)}: <b>${money(v)}</b></p>`).join("")||"<p class=muted>No payments yet.</p>"}</div>`}
 function billing(){
  const sub=cart.reduce((s,l)=>s+l.qty*l.price,0),gst=gstOf(cart);
  $("#app").innerHTML=`<div class="card"><h2>Billing / POS</h2>
