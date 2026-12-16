@@ -52,3 +52,7 @@ To share with friends: send them the ZIP or this repo link; each person's data s
 
 For real multi-user online use, this needs proper hosting with a database, real authentication,
 email service, and backups.
+
+## License
+
+MIT License — free for anyone to download, use for their own shop, modify and share. See LICENSE.
