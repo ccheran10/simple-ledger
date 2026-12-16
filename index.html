@@ -391,7 +391,7 @@ function markAtt(){const userId=$("#astaff").value,date=$("#adate").value;if(!us
  db.attendance=db.attendance.filter(a=>!(a.userId===userId&&a.date===date));
  db.attendance.push({id:uid(),userId,date,status:$("#astatus").value});save();attendance()}
 function punchList(list){return list.length?list.map(p=>`<div class="row" style="border-bottom:1px solid #eee;padding:8px 0">
- ${p.photo?`<img class="thumb" src="${p.photo}">`:""}<div><b>${esc(db.users.find(u=>u.id===p.userId)?.name||"")}</b> — Punch ${p.type}<br>${new Date(p.time).toLocaleString()}
+ ${p.photo?`<img class="thumb" src="${p.photo}">`:""}<div><b>${esc(p.by||db.users.find(u=>u.id===p.userId)?.name||"Staff")}</b> — Punch ${p.type}<br>${new Date(p.time).toLocaleString()}
  ${p.lat?`<br><a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Open in Google Maps</a>`:""} ${p.note?"<br>"+esc(p.note):""}</div></div>`).join(""):"<p class=muted>No punches yet.</p>"}
 function cameraBox(){return `<div class="card"><h3>Selfie (optional)</h3><video id="cam" autoplay playsinline muted></video>
  <div class="row"><button class="secondary" onclick="startCam()">Open Camera</button><button class="secondary" onclick="snap()">Take Selfie</button>
@@ -423,7 +423,7 @@ function punch(type){getGPS(g=>{let note="";
   const d=distM(Number(db.shop.lat),Number(db.shop.lng),g.lat,g.lng);
   if(d>Number(db.shop.radius||500))return alert("Outside shop area ("+Math.round(d)+"m). Punch-in rejected.");
   note=Math.round(d)+"m from shop, GPS accuracy "+Math.round(g.acc||0)+"m";}
- if(!g)return alert("Turn on exact location. Punch location must be pinned.");db.punches.push({id:uid(),userId:me().id,date:today(),type,time:new Date().toISOString(),photo:photoData,lat:g.lat,lng:g.lng,note});
+ if(!g)return alert("Turn on exact location. Punch location must be pinned.");db.punches.push({id:uid(),userId:me().id,by:me().name,date:today(),type,time:new Date().toISOString(),photo:photoData,lat:g.lat,lng:g.lng,note});
  photoData="";save();render();confirmSent("Punch "+type+" OK")})}
 function mySalary(){const s=salaryCalc(me().id,monthNow());
  $("#app").innerHTML=`<div class="card"><h2>My Salary / Payslip — ${monthNow()}</h2>
@@ -443,14 +443,14 @@ function visitForm(){
  <button onclick="submitVisit()">Submit Visit</button></div>${cameraBox()}`;
 }
 function submitVisit(){const b=event?.target;if(b){b.disabled=true;b.textContent="Submitting… wait pannunga"}getGPS(g=>{
- const v={id:uid(),userId:me().id,date:today(),time:new Date().toISOString(),purpose:$("#vpurpose").value,person:$("#vperson").value,
+ const v={id:uid(),userId:me().id,by:me().name,date:today(),time:new Date().toISOString(),purpose:$("#vpurpose").value,person:$("#vperson").value,
  contact:$("#vcontact").value,mobile:$("#vmobile").value,desc:$("#vdesc").value,next:$("#vnext").value,photo:photoData,lat:g?.lat||"",lng:g?.lng||""};
  db.visits.push(v);
  if(v.next)db.tasks.push({id:uid(),userId:me().id,due:v.next,status:"open",fromVisit:v.id,note:v.purpose+" — "+v.desc});
  if(visitTaskId){const t=db.tasks.find(x=>x.id===visitTaskId);if(t)t.status="done";visitTaskId=""}
  photoData="";save();render();confirmSent("Field Visit OK"+(v.next?" — next visit task created":""))})}
 function visitList(list){return list.length?list.map(v=>`<div class="row" style="border-bottom:1px solid #eee;padding:8px 0">
- ${v.photo?`<img class="thumb" src="${v.photo}">`:""}<div><b>${esc(db.users.find(u=>u.id===v.userId)?.name||"")}</b> — ${esc(v.purpose)}<br>${new Date(v.time).toLocaleString()}
+ ${v.photo?`<img class="thumb" src="${v.photo}">`:""}<div><b>${esc(v.by||db.users.find(u=>u.id===v.userId)?.name||"Staff")}</b> — ${esc(v.purpose)}<br>${new Date(v.time).toLocaleString()}
  ${v.person?"<br>Met: "+esc(v.person):""}${v.mobile?" ("+esc(v.mobile)+")":""}${v.contact?"<br>Contact: "+esc(v.contact):""}
  ${v.desc?"<br>"+esc(v.desc):""}${v.next?"<br>Next visit: "+v.next:""}
  ${v.lat?`<br><a target="_blank" href="https://www.google.com/maps?q=${v.lat},${v.lng}">Open location in Google Maps</a>`:""}</div></div>`).join(""):"<p class=muted>No visits yet.</p>"}
@@ -458,14 +458,15 @@ function myVisits(){
  const u=me(),tasks=db.tasks.filter(t=>t.userId===u.id&&t.status!=="done");
  $("#app").innerHTML=`<div class="card"><h2>Next-visit tasks</h2>${tasks.length?tasks.map(t=>`<p><b>${t.due}</b> — ${esc(t.note)} — ${t.status}
  ${t.status==="open"?`<button class="secondary" onclick="acceptTask('${t.id}')">Accept</button>`:`<button class="secondary" onclick="visitTaskId='${t.id}';render()">Record return visit</button> <button class="secondary" onclick="rescheduleTask('${t.id}')">Reschedule</button>`}</p>`).join(""):"<p class=muted>No open tasks.</p>"}</div>
- ${visitForm()}<div class="card"><h3>My History — all my visits</h3>${visitList(db.visits.filter(v=>v.userId===u.id).slice().reverse())}</div>`;
+ ${visitForm()}<div class="card"><h3>My History — date choose pannunga</h3><input type="date" id="vhistdate" value="${today()}" onchange="vHist()"><div id="vhistout"></div><h4>All my visits</h4>${visitList(db.visits.filter(v=>v.userId===u.id).slice().reverse())}</div>`;vHist();
 }
+function vHist(){const d=$("#vhistdate").value,u=me();$("#vhistout").innerHTML=visitList(db.visits.filter(v=>v.date===d&&(isOwner()||v.userId===u.id)).slice().reverse())}
 function acceptTask(id){db.tasks.find(t=>t.id===id).status="accepted";save();render()}
 function rescheduleTask(id){const d=prompt('New next-visit date (YYYY-MM-DD)');if(!d)return;const t=db.tasks.find(x=>x.id===id);t.due=d;t.status='open';save();render();alert('Rescheduled to '+d)}
 function visits(){
  $("#app").innerHTML=`<div class="card"><h2>Sales & Marketing — Owner Monitor</h2>
  <h3>Open tasks</h3>${db.tasks.filter(t=>t.status!=="done").map(t=>`<p>${esc(db.users.find(u=>u.id===t.userId)?.name||"")} — ${t.due} — ${esc(t.note)} (${t.status})</p>`).join("")||"<p class=muted>None</p>"}
- <h3>All visits</h3>${visitList(db.visits.slice().reverse())}</div>`;
+ <h3>Visit history — date choose pannunga</h3><input type="date" id="vhistdate" value="${today()}" onchange="vHist()"><div id="vhistout"></div><h3>All visits</h3>${visitList(db.visits.slice().reverse())}</div>`;vHist();
 }
 function settings(){
  $("#app").innerHTML=`<div class="card"><h2>Settings & Backup</h2><div class="grid">
