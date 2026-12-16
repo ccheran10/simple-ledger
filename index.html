@@ -477,9 +477,8 @@ async function removeStaff(id){if(!confirm("Remove this staff?"))return;
  if(online?.type==="owner"){try{await sbOwner("/rest/v1/rpc/delete_staff_credential",{method:"POST",body:JSON.stringify({p_staff_id:id})})}catch(e){}}
  db.users=db.users.filter(x=>x.id!==id);save();staff()}
 
-function downloadApp(){const u=me();const role=u&&u.role==="owner"?"owner":"staff";
- let html="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
- html=html.replace(/<title>[^<]*<\/title>/,"<title>Simple Ledger "+(role==="owner"?"Owner":"Staff")+" App</title>");
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([html],{type:"text/html"}));
- a.download="simple-ledger-"+role+"-app.html";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+let installPrompt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+async function downloadApp(){if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;return}
+ alert("Install app: browser menu > Install app / Add to Home Screen. Then open Simple Ledger from home screen like an app.");}
 </script>
