@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simple Ledger — Billing & Staff</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f8;color:#17202a}
+header{background:#0f766e;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{margin:0;font-size:22px}header small{display:block;opacity:.9}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:0;z-index:5}
+button{background:#0f766e;color:#fff;border:0;border-radius:8px;padding:9px 13px;cursor:pointer;font-weight:600}
+button.secondary{background:#e5e7eb;color:#111}button.danger{background:#b91c1c}button.active{background:#134e4a}
+main{max-width:1100px;margin:auto;padding:16px}.card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 4px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.stat{font-size:26px;font-weight:800}
+input,select,textarea{width:100%;padding:10px;margin:5px 0 11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff}
+label{font-size:13px;font-weight:650;color:#475569}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-bottom:1px solid #e5e7eb;text-align:left;vertical-align:top}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.muted{color:#64748b}.badge{background:#ccfbf1;padding:2px 8px;border-radius:99px;font-size:12px}
+img.thumb{width:90px;height:90px;object-fit:cover;border-radius:10px}video{width:100%;max-width:420px;border-radius:12px;background:#111}
+@media print{header,nav,.noprint{display:none}main{padding:0}.card{box-shadow:none}}
+</style></head><body>
+<header><div><h1>Simple Ledger</h1><small>Billing &amp; Staff — offline trial version</small></div><div id="who"></div></header>
+<nav id="nav"></nav><main id="app"></main>
+<script>
+"use strict";
+const KEY="simpleLedgerTrialV1", SKEY="simpleLedgerSessionV1";
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const today=()=>new Date().toISOString().slice(0,10), monthNow=()=>today().slice(0,7);
+const money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+const hash=s=>{let h=5381;for(const c of String(s))h=((h<<5)+h+c.charCodeAt(0))>>>0;return "h"+h.toString(16)};
+let db=load(), session=JSON.parse(localStorage.getItem(SKEY)||"null"), view="dashboard", cart=[], photoData="", gps=null, stream=null, visitTaskId="";
+function blank(){return{shop:{name:"My Shop",gstin:"",state:"Tamil Nadu",upi:"",lat:"",lng:"",radius:500},users:[],items:[],parties:[],bills:[],purchases:[],expenses:[],payments:[],attendance:[],punches:[],visits:[],tasks:[],advances:[]}}
+function load(){try{return Object.assign(blank(),JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){return blank()}}
+function save(){localStorage.setItem(KEY,JSON.stringify(db))}
+function me(){return db.users.find(u=>u.id===session?.userId)}
+function isOwner(){return me()?.role==="owner"}
+function can(p){const u=me();return u&&(u.role==="owner"||u.permissions?.[p])}
+function setSession(u){session=u?{userId:u.id}:null;localStorage.setItem(SKEY,JSON.stringify(session));render()}
+function distM(a,b,c,d){const R=6371000,x=(c-a)*Math.PI/180,y=(d-b)*Math.PI/180;const q=Math.sin(x/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(q))}
+function partyDue(id){const p=db.parties.find(x=>x.id===id);if(!p)return 0;let d=Number(p.opening||0);
+ db.bills.filter(b=>b.partyId===id).forEach(b=>d+=b.total-b.paid);
+ db.purchases.filter(b=>b.partyId===id).forEach(b=>d+=b.total-b.paid);
+ db.payments.filter(x=>x.partyId===id).forEach(x=>d-=Number(x.amount||0));return d}
+function gstOf(lines){return lines.reduce((s,l)=>s+(l.qty*l.price*(l.gst||0)/100),0)}
+function render(){
+ const u=me(); $("#who").innerHTML=u?esc(u.name)+" ("+esc(u.role)+') <button class="secondary" onclick="setSession(null)">Logout</button>':"";
+ if(!u){$("#nav").innerHTML="";return authView()}
+ const tabs=isOwner()?[["dashboard","Dashboard"],["billing","Billing / POS"],["items","Items & Stock"],["parties","Parties & Dues"],["purchases","Purchases"],["expenses","Expenses"],["reports","Reports & GST"],["staff","Staff"],["attendance","Attendance & Salary"],["visits","Field Visits"],["settings","Settings & Backup"]]
+ :[["my","My Attendance"],["mysalary","My Salary"],...(u.role==="sales_marketing"?[["myvisits","Field Visits"]]:[]),...(can("billing")?[["billing","Billing / POS"]]:[]),...(can("purchase")?[["purchases","Purchases"]]:[]),...(can("expense")?[["expenses","Expenses"]]:[])];
+ if(!tabs.some(t=>t[0]===view))view=tabs[0][0];
+ $("#nav").innerHTML=tabs.map(t=>`<button class="${view===t[0]?'active':''}" onclick="view='${t[0]}';render()">${t[1]}</button>`).join("");
+ ({dashboard,billing,items,parties,purchases,expenses,reports,staff,attendance,visits,settings,my,mySalary,myVisits})[view==="mysalary"?"mySalary":view==="myvisits"?"myVisits":view]();
+}
+function authView(){
+ const hasOwner=db.users.some(u=>u.role==="owner");
+ $("#app").innerHTML=`<div class="card"><h2>${hasOwner?"Login":"Create Owner Account"}</h2>
+ <p class="muted">Data is saved only in this browser (localStorage). This trial has no cloud sync or email sending.</p>
+ ${hasOwner?"":'<label>Shop name</label><input id="shop" placeholder="My Shop"><label>Your name</label><input id="name" placeholder="Owner name">'}
+ <label>Email</label><input id="email" type="email" autocomplete="username">
+ <label>Password</label><input id="pass" type="password" autocomplete="current-password">
+ <div class="row"><button onclick="auth(${hasOwner})">${hasOwner?"Login":"Create & Login"}</button>
+ <button class="secondary" onclick="loadDemo()">Load DEMO data</button></div>
+ <p class="muted">Demo login (labelled demo only): demo@simpleledger.local / demo123</p><p id="err"></p></div>`;
+}
+function auth(hasOwner){
+ const email=$("#email").value.trim().toLowerCase(),pass=$("#pass").value;
+ if(!hasOwner){if(!email||pass.length<6)return $("#err").textContent="Enter email and password (6+ characters).";
+  db.shop.name=$("#shop").value||"My Shop";const u={id:uid(),name:$("#name").value||"Owner",email,pass:hash(pass),role:"owner",salary:0,permissions:{billing:1,purchase:1,expense:1}};db.users.push(u);save();return setSession(u)}
+ const u=db.users.find(x=>x.email===email&&x.pass===hash(pass));
+ if(!u)return $("#err").textContent="Wrong email or password. Staff: use the email/password your owner set for you.";
+ setSession(u);
+}
+function loadDemo(){
+ if(db.users.length&&!confirm("Replace current trial data with DEMO data?"))return;
+ db=blank();db.shop={name:"DEMO Shop",gstin:"33ABCDE1234F1Z5",state:"Tamil Nadu",upi:"demo@upi",lat:"",lng:"",radius:500};
+ db.users=[{id:"owner1",name:"Demo Owner",email:"demo@simpleledger.local",pass:hash("demo123"),role:"owner",salary:0,permissions:{billing:1,purchase:1,expense:1}},
+ {id:"staff1",name:"Demo Sales Staff",email:"staff@simpleledger.local",pass:hash("staff123"),role:"sales_marketing",salary:24000,permissions:{billing:1,purchase:0,expense:1}}];
+ db.items=[{id:uid(),name:"DEMO Paint 1L",sku:"P1",hsn:"3209",gst:18,unit:"pcs",purchase:300,price:450,stock:20,reorder:5},
+ {id:uid(),name:"DEMO Brush",sku:"B1",hsn:"9603",gst:18,unit:"pcs",purchase:40,price:80,stock:50,reorder:10}];
+ db.parties=[{id:uid(),name:"DEMO Customer",type:"customer",phone:"",opening:0},{id:uid(),name:"DEMO Supplier",type:"supplier",phone:"",opening:0}];
+ save();setSession(db.users[0]);alert("DEMO data loaded. Demo staff: staff@simpleledger.local / staff123");
+}
+function dashboard(){
+ const t=today(),sales=db.bills.filter(b=>b.date===t).reduce((s,b)=>s+b.total,0),
+ dues=db.parties.filter(p=>p.type==="customer").reduce((s,p)=>s+Math.max(0,partyDue(p.id)),0),
+ low=db.items.filter(i=>i.stock<=i.reorder);
+ $("#app").innerHTML=`<div class="grid">
+ <div class="card">Today sales<div class="stat">${money(sales)}</div>${db.bills.filter(b=>b.date===t).length} bills</div>
+ <div class="card">Customer dues<div class="stat">${money(dues)}</div></div>
+ <div class="card">Stock value (sale price)<div class="stat">${money(db.items.reduce((s,i)=>s+i.stock*i.price,0))}</div></div>
+ <div class="card">Low stock<div class="stat">${low.length}</div>${low.map(i=>esc(i.name)).join(", ")}</div></div>
+ <div class="card"><h3>Recent bills</h3>${billTable(db.bills.slice(-8).reverse())}</div>`;
+}
+function billTable(list){return list.length?`<table><tr><th>No</th><th>Date</th><th>Party</th><th>Total</th><th>Paid</th><th>Mode</th><th></th></tr>${list.map(b=>`<tr><td>${esc(b.no)}</td><td>${b.date}</td><td>${esc(db.parties.find(p=>p.id===b.partyId)?.name||"Walk-in")}</td><td>${money(b.total)}</td><td>${money(b.paid)}</td><td>${esc(b.mode)}</td><td><button class="secondary" onclick="printBill('${b.id}')">Print</button></td></tr>`).join("")}</table>`:"<p class=muted>No bills yet.</p>"}
+function billing(){
+ const sub=cart.reduce((s,l)=>s+l.qty*l.price,0),gst=gstOf(cart);
+ $("#app").innerHTML=`<div class="card"><h2>Billing / POS</h2>
+ <label>Customer</label><select id="bparty"><option value="">Walk-in</option>${db.parties.filter(p=>p.type==="customer").map(p=>`<option value="${p.id}">${esc(p.name)} (due ${money(partyDue(p.id))})</option>`).join("")}</select>
+ <div class="grid"><div><label>Item</label><select id="bitem">${db.items.map(i=>`<option value="${i.id}">${esc(i.name)} — ${money(i.price)} — stock ${i.stock}</option>`).join("")}</select></div>
+ <div><label>Qty</label><input id="bqty" type="number" value="1" min="0" step="any"></div></div>
+ <button onclick="addCart()">Add item</button>
+ <h3>Cart</h3>${cart.length?`<table><tr><th>Item</th><th>Qty</th><th>Price</th><th>GST%</th><th>Amount</th><th></th></tr>${cart.map((l,i)=>`<tr><td>${esc(l.name)}</td><td>${l.qty}</td><td>${money(l.price)}</td><td>${l.gst}</td><td>${money(l.qty*l.price)}</td><td><button class="danger" onclick="cart.splice(${i},1);billing()">X</button></td></tr>`).join("")}</table>`:"<p class=muted>Cart empty.</p>"}
+ <p>Subtotal ${money(sub)} + GST ${money(gst)} = <b>${money(sub+gst)}</b></p>
+ <div class="grid"><div><label>Discount ₹</label><input id="bdisc" type="number" value="0"></div>
+ <div><label>Paid ₹</label><input id="bpaid" type="number" value="${Math.round(sub+gst)}"></div>
+ <div><label>Payment mode</label><select id="bmode"><option>Cash</option><option>UPI</option><option>Card</option><option>Bank</option><option>Credit</option></select></div></div>
+ <button onclick="saveBill()">Save Bill</button></div>
+ <div class="card"><h3>Bills</h3>${billTable(db.bills.slice().reverse())}</div>`;
+}
+function addCart(){const i=db.items.find(x=>x.id===$("#bitem").value);if(!i)return alert("Add an item first.");
+ const q=Number($("#bqty").value||0);if(q<=0)return;cart.push({itemId:i.id,name:i.name,qty:q,price:i.price,gst:i.gst,hsn:i.hsn});billing()}
+function saveBill(){if(!cart.length)return alert("Cart empty");
+ const sub=cart.reduce((s,l)=>s+l.qty*l.price,0),gst=gstOf(cart),disc=Number($("#bdisc").value||0),total=Math.max(0,sub+gst-disc);
+ const b={id:uid(),no:"INV-"+(db.bills.length+1),date:today(),partyId:$("#bparty").value,lines:cart,subtotal:sub,gst,discount:disc,total,paid:Number($("#bpaid").value||0),mode:$("#bmode").value,by:me().name};
+ cart.forEach(l=>{const i=db.items.find(x=>x.id===l.itemId);if(i)i.stock-=l.qty});db.bills.push(b);cart=[];save();billing();printBill(b.id)}
+function printBill(id){const b=db.bills.find(x=>x.id===id);if(!b)return;
+ $("#app").innerHTML=`<div class="card"><h2>${esc(db.shop.name)}</h2><p>GSTIN: ${esc(db.shop.gstin)}<br>Bill ${esc(b.no)} — ${b.date}<br>Customer: ${esc(db.parties.find(p=>p.id===b.partyId)?.name||"Walk-in")}</p>
+ <table><tr><th>Item</th><th>HSN</th><th>Qty</th><th>Price</th><th>GST%</th><th>Amount</th></tr>${b.lines.map(l=>`<tr><td>${esc(l.name)}</td><td>${esc(l.hsn||"")}</td><td>${l.qty}</td><td>${money(l.price)}</td><td>${l.gst}</td><td>${money(l.qty*l.price)}</td></tr>`).join("")}</table>
+ <p>Subtotal ${money(b.subtotal)}<br>GST ${money(b.gst)} (CGST ${money(b.gst/2)} + SGST ${money(b.gst/2)})<br>Discount ${money(b.discount)}<br><b>Total ${money(b.total)}</b><br>Paid ${money(b.paid)} via ${esc(b.mode)}<br>Balance ${money(b.total-b.paid)}${db.shop.upi?"<br>UPI: "+esc(db.shop.upi):""}</p>
+ <div class="row noprint"><button onclick="window.print()">Print / Save PDF</button><button class="secondary" onclick="render()">Back</button></div></div>`}
+function items(){
+ $("#app").innerHTML=`<div class="card"><h2>Items & Stock</h2><div class="grid">
+ <div><label>Name</label><input id="iname"></div><div><label>SKU / Barcode</label><input id="isku"></div>
+ <div><label>HSN</label><input id="ihsn"></div><div><label>GST %</label><input id="igst" type="number" value="18"></div>
+ <div><label>Unit</label><input id="iunit" value="pcs"></div><div><label>Purchase price</label><input id="ipur" type="number" value="0"></div>
+ <div><label>Sale price</label><input id="iprice" type="number" value="0"></div><div><label>Opening stock</label><input id="istock" type="number" value="0"></div>
+ <div><label>Reorder level</label><input id="ireorder" type="number" value="5"></div></div>
+ <button onclick="addItem()">Add Item</button></div>
+ <div class="card"><table><tr><th>Name</th><th>SKU</th><th>HSN</th><th>GST</th><th>Price</th><th>Stock</th><th>Adjust</th><th></th></tr>
+ ${db.items.map(i=>`<tr><td>${esc(i.name)} ${i.stock<=i.reorder?'<span class=badge>Low</span>':''}</td><td>${esc(i.sku)}</td><td>${esc(i.hsn)}</td><td>${i.gst}%</td><td>${money(i.price)}</td><td>${i.stock} ${esc(i.unit)}</td>
+ <td><button class="secondary" onclick="adjStock('${i.id}',1)">+1</button> <button class="secondary" onclick="adjStock('${i.id}',-1)">-1</button></td>
+ <td><button class="danger" onclick="del('items','${i.id}')">Delete</button></td></tr>`).join("")}</table></div>`;
+}
+function addItem(){const n=$("#iname").value.trim();if(!n)return alert("Item name needed");
+ db.items.push({id:uid(),name:n,sku:$("#isku").value,hsn:$("#ihsn").value,gst:Number($("#igst").value||0),unit:$("#iunit").value,purchase:Number($("#ipur").value||0),price:Number($("#iprice").value||0),stock:Number($("#istock").value||0),reorder:Number($("#ireorder").value||0)});save();items()}
+function adjStock(id,d){const i=db.items.find(x=>x.id===id);i.stock+=d;save();items()}
+function del(coll,id){if(confirm("Delete?")){db[coll]=db[coll].filter(x=>x.id!==id);save();render()}}
+function parties(){
+ $("#app").innerHTML=`<div class="card"><h2>Parties & Dues</h2><div class="grid">
+ <div><label>Name</label><input id="pname"></div><div><label>Type</label><select id="ptype"><option>customer</option><option>supplier</option></select></div>
+ <div><label>Phone</label><input id="pphone"></div><div><label>Opening balance ₹</label><input id="popen" type="number" value="0"></div></div>
+ <button onclick="addParty()">Add Party</button></div>
+ <div class="card"><table><tr><th>Name</th><th>Type</th><th>Phone</th><th>Due / Payable</th><th>Collect / Pay</th><th></th></tr>
+ ${db.parties.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.type}</td><td>${esc(p.phone)}</td><td><b>${money(partyDue(p.id))}</b></td>
+ <td><input id="pay-${p.id}" type="number" placeholder="Amount" style="width:110px;display:inline"> <button class="secondary" onclick="collect('${p.id}')">Save</button></td>
+ <td><button class="danger" onclick="del('parties','${p.id}')">Delete</button></td></tr>`).join("")}</table></div>`;
+}
+function addParty(){const n=$("#pname").value.trim();if(!n)return;db.parties.push({id:uid(),name:n,type:$("#ptype").value,phone:$("#pphone").value,opening:Number($("#popen").value||0)});save();parties()}
+function collect(id){const a=Number(document.getElementById("pay-"+id).value||0);if(a<=0)return;db.payments.push({id:uid(),partyId:id,amount:a,date:today(),mode:"Cash"});save();parties()}
+function purchases(){
+ $("#app").innerHTML=`<div class="card"><h2>Purchases</h2><div class="grid">
+ <div><label>Supplier</label><select id="sup"><option value="">—</option>${db.parties.filter(p=>p.type==="supplier").map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
+ <div><label>Item</label><select id="pitem">${db.items.map(i=>`<option value="${i.id}">${esc(i.name)}</option>`).join("")}</select></div>
+ <div><label>Qty</label><input id="pqty" type="number" value="1"></div><div><label>Cost / unit ₹ (excl. GST)</label><input id="pcost" type="number" value="0"></div>
+ <div><label>Paid ₹</label><input id="ppaid" type="number" value="0"></div>
+ <div><label>Mode</label><select id="pmode"><option>Cash</option><option>UPI</option><option>Bank</option><option>Credit</option></select></div></div>
+ <button onclick="addPurchase()">Save Purchase (stock increases)</button></div>
+ <div class="card"><table><tr><th>Date</th><th>Supplier</th><th>Item</th><th>Total incl GST</th><th>Paid</th></tr>
+ ${db.purchases.slice().reverse().map(p=>`<tr><td>${p.date}</td><td>${esc(db.parties.find(x=>x.id===p.partyId)?.name||"")}</td><td>${esc(p.lines[0]?.name||"")}</td><td>${money(p.total)}</td><td>${money(p.paid)}</td></tr>`).join("")}</table></div>`;
+}
+function addPurchase(){const i=db.items.find(x=>x.id===$("#pitem").value);if(!i)return alert("Add item first");
+ const q=Number($("#pqty").value||0),c=Number($("#pcost").value||0),sub=q*c,gst=sub*i.gst/100;
+ db.purchases.push({id:uid(),date:today(),partyId:$("#sup").value,lines:[{itemId:i.id,name:i.name,qty:q,price:c,gst:i.gst}],subtotal:sub,gst,total:sub+gst,paid:Number($("#ppaid").value||0),mode:$("#pmode").value});
+ i.stock+=q;i.purchase=c;save();purchases()}
+function expenses(){
+ $("#app").innerHTML=`<div class="card"><h2>Expenses</h2><div class="grid">
+ <div><label>Category</label><input id="ecat" placeholder="Rent / EB / Transport"></div>
+ <div><label>Amount ₹</label><input id="eamt" type="number"></div>
+ <div><label>Mode</label><select id="emode"><option>Cash</option><option>UPI</option><option>Bank</option><option>Card</option></select></div>
+ <div><label>Note</label><input id="enote"></div></div><button onclick="addExpense()">Add Expense</button></div>
+ <div class="card"><table><tr><th>Date</th><th>Category</th><th>Amount</th><th>Mode</th><th>Note</th><th></th></tr>
+ ${db.expenses.slice().reverse().map(e=>`<tr><td>${e.date}</td><td>${esc(e.category)}</td><td>${money(e.amount)}</td><td>${esc(e.mode)}</td><td>${esc(e.note)}</td><td><button class="danger" onclick="del('expenses','${e.id}')">Delete</button></td></tr>`).join("")}</table></div>`;
+}
+function addExpense(){const a=Number($("#eamt").value||0);if(a<=0)return;db.expenses.push({id:uid(),date:today(),category:$("#ecat").value||"General",amount:a,mode:$("#emode").value,note:$("#enote").value});save();expenses()}
+function reports(){
+ const m=monthNow(),b=db.bills.filter(x=>x.date.startsWith(m)),p=db.purchases.filter(x=>x.date.startsWith(m)),e=db.expenses.filter(x=>x.date.startsWith(m));
+ const sales=b.reduce((s,x)=>s+x.total,0),pur=p.reduce((s,x)=>s+x.total,0),exp=e.reduce((s,x)=>s+x.amount,0);
+ const outG=b.reduce((s,x)=>s+x.gst,0),inG=p.reduce((s,x)=>s+x.gst,0);
+ $("#app").innerHTML=`<div class="card"><h2>Reports & GST — ${m}</h2>
+ <p class="muted">GST summary is for preparation / CA checking. It does not file GSTR automatically.</p>
+ <table><tr><td>Sales (incl GST)</td><td><b>${money(sales)}</b></td></tr>
+ <tr><td>Purchases (incl GST)</td><td>${money(pur)}</td></tr><tr><td>Expenses</td><td>${money(exp)}</td></tr>
+ <tr><td>Output GST (sales)</td><td>${money(outG)}</td></tr><tr><td>Input GST (purchases)</td><td>${money(inG)}</td></tr>
+ <tr><td><b>Net GST payable</b></td><td><b>${money(outG-inG)}</b></td></tr>
+ <tr><td>Customer dues</td><td>${money(db.parties.filter(x=>x.type==="customer").reduce((s,x)=>s+Math.max(0,partyDue(x.id)),0))}</td></tr>
+ <tr><td>Supplier payable</td><td>${money(db.parties.filter(x=>x.type==="supplier").reduce((s,x)=>s+Math.max(0,partyDue(x.id)),0))}</td></tr></table>
+ <div class="row"><button onclick="exportCSV()">Download bills CSV</button><button class="secondary" onclick="window.print()">Print report</button></div></div>`;
+}
+function download(name,text,type="text/plain"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+function exportCSV(){download("bills.csv","Bill,Date,Party,Total,Paid,Mode\n"+db.bills.map(b=>[b.no,b.date,db.parties.find(p=>p.id===b.partyId)?.name||"Walk-in",b.total,b.paid,b.mode].join(",")).join("\n"),"text/csv")}
+function staff(){
+ $("#app").innerHTML=`<div class="card"><h2>Staff (owner sets email + password)</h2><div class="grid">
+ <div><label>Name</label><input id="sname"></div><div><label>Email (login)</label><input id="semail"></div>
+ <div><label>Password</label><input id="spass"></div>
+ <div><label>Role</label><select id="srole"><option value="staff">Staff</option><option value="sales_marketing">Sales & Marketing</option><option value="billing">Billing</option><option value="accountant">Accountant</option></select></div>
+ <div><label>Monthly salary ₹</label><input id="ssalary" type="number" value="0"></div></div>
+ <label><input type="checkbox" id="permb" style="width:auto"> Billing</label>
+ <label><input type="checkbox" id="permp" style="width:auto"> Purchase</label>
+ <label><input type="checkbox" id="perme" style="width:auto"> Expense</label><br><br>
+ <button onclick="addStaff()">Add Staff</button></div>
+ <div class="card"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Salary</th><th>Advance ₹</th><th></th></tr>
+ ${db.users.filter(u=>u.role!=="owner").map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${money(u.salary)}</td>
+ <td><input id="adv-${u.id}" type="number" style="width:100px;display:inline"> <button class="secondary" onclick="addAdvance('${u.id}')">Give</button></td>
+ <td><button class="danger" onclick="del('users','${u.id}')">Delete</button></td></tr>`).join("")}</table></div>`;
+}
+function addStaff(){const email=$("#semail").value.trim().toLowerCase();if(!email||$("#spass").value.length<6)return alert("Email + 6+ char password needed");
+ if(db.users.some(u=>u.email===email))return alert("Email already used");
+ db.users.push({id:uid(),name:$("#sname").value||email,email,pass:hash($("#spass").value),role:$("#srole").value,salary:Number($("#ssalary").value||0),
+ permissions:{billing:$("#permb").checked,purchase:$("#permp").checked,expense:$("#perme").checked}});save();staff()}
+function addAdvance(id){const a=Number(document.getElementById("adv-"+id).value||0);if(a>0){db.advances.push({id:uid(),userId:id,amount:a,date:today()});save();alert("Advance saved")}}
+function salaryCalc(userId,month){
+ const u=db.users.find(x=>x.id===userId),daily=(u?.salary||0)/30;let days=0,extraHrs=0;
+ const [y,m]=month.split("-").map(Number),dim=new Date(y,m,0).getDate();
+ for(let d=1;d<=dim;d++){const date=month+"-"+String(d).padStart(2,"0"),dow=new Date(date+"T12:00").getDay();
+  const mark=db.attendance.find(a=>a.userId===userId&&a.date===date);
+  const pin=db.punches.find(p=>p.userId===userId&&p.date===date&&p.type==="in"),pout=db.punches.find(p=>p.userId===userId&&p.date===date&&p.type==="out");
+  let hrs=0;if(pin&&pout)hrs=Math.max(0,(new Date(pout.time)-new Date(pin.time))/36e5);
+  if(mark){days+={Present:1,"Half Day":.5,"Week Off":1,Holiday:1,Leave:0,Absent:0}[mark.status]||0}
+  else if(pin){days+=hrs>=8?1:.5}
+  else if(dow===0)days+=1; // Sunday default paid week off
+  if(hrs>8)extraHrs+=hrs-8;}
+ const adv=db.advances.filter(a=>a.userId===userId&&a.date.startsWith(month)).reduce((s,a)=>s+a.amount,0);
+ const base=days*daily,extraPay=extraHrs*(daily/8); // 8h = 1 day; extra hours pro-rata
+ return{days,extraHrs,daily,base,extraPay,adv,net:base+extraPay-adv};
+}
+function attendance(){
+ const m=monthNow();
+ $("#app").innerHTML=`<div class="card"><h2>Attendance (owner marks) & Salary — ${m}</h2>
+ <p class="muted">Sunday = paid Week Off by default. 8 hours = 1 day; extra hours paid pro-rata (hourly = daily salary ÷ 8).</p>
+ <div class="grid"><div><label>Staff</label><select id="astaff">${db.users.filter(u=>u.role!=="owner").map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join("")}</select></div>
+ <div><label>Date</label><input id="adate" type="date" value="${today()}"></div>
+ <div><label>Status</label><select id="astatus"><option>Present</option><option>Absent</option><option>Half Day</option><option>Leave</option><option>Holiday</option><option>Week Off</option></select></div></div>
+ <button onclick="markAtt()">Save Mark</button></div>
+ <div class="card"><table><tr><th>Staff</th><th>Paid days</th><th>Extra hrs</th><th>Base</th><th>Extra pay</th><th>Advance</th><th>Net salary</th></tr>
+ ${db.users.filter(u=>u.role!=="owner").map(u=>{const s=salaryCalc(u.id,m);return`<tr><td>${esc(u.name)}</td><td>${s.days}</td><td>${s.extraHrs.toFixed(2)}</td><td>${money(s.base)}</td><td>${money(s.extraPay)}</td><td>${money(s.adv)}</td><td><b>${money(s.net)}</b></td></tr>`}).join("")}</table></div>
+ <div class="card"><h3>Punch photos / Photo Monitor</h3>${punchList(db.punches.slice().reverse())}</div>`;
+}
+function markAtt(){const userId=$("#astaff").value,date=$("#adate").value;if(!userId)return alert("Add staff first");
+ db.attendance=db.attendance.filter(a=>!(a.userId===userId&&a.date===date));
+ db.attendance.push({id:uid(),userId,date,status:$("#astatus").value});save();attendance()}
+function punchList(list){return list.length?list.map(p=>`<div class="row" style="border-bottom:1px solid #eee;padding:8px 0">
+ ${p.photo?`<img class="thumb" src="${p.photo}">`:""}<div><b>${esc(db.users.find(u=>u.id===p.userId)?.name||"")}</b> — Punch ${p.type}<br>${new Date(p.time).toLocaleString()}
+ ${p.lat?`<br><a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Open in Google Maps</a>`:""} ${p.note?"<br>"+esc(p.note):""}</div></div>`).join(""):"<p class=muted>No punches yet.</p>"}
+function cameraBox(){return `<div class="card"><h3>Selfie (optional)</h3><video id="cam" autoplay playsinline></video>
+ <div class="row"><button class="secondary" onclick="startCam()">Open Camera</button><button class="secondary" onclick="snap()">Take Selfie</button>
+ <label class="badge">Or upload photo <input type="file" accept="image/*" capture="user" onchange="filePhoto(this)" style="width:auto"></label></div>
+ <div id="photoprev">${photoData?`<img class="thumb" src="${photoData}">`:""}</div>
+ <p class="muted">Camera/GPS need browser permission; on some phones they only work on https or localhost. You can still punch without a photo in this trial.</p></div>`}
+async function startCam(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}});$("#cam").srcObject=stream}catch(e){alert("Camera not available: "+e.message)}}
+function snap(){const v=$("#cam");if(!v.videoWidth)return alert("Open camera first");
+ const c=document.createElement("canvas");c.width=320;c.height=320*v.videoHeight/v.videoWidth;c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+ photoData=c.toDataURL("image/jpeg",.7);$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`}
+function filePhoto(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{photoData=r.result;$("#photoprev").innerHTML=`<img class="thumb" src="${photoData}">`};r.readAsDataURL(f)}
+function getGPS(cb){if(!navigator.geolocation)return cb(null);navigator.geolocation.getCurrentPosition(p=>cb({lat:p.coords.latitude,lng:p.coords.longitude}),()=>cb(null),{timeout:6000})}
+function my(){
+ const u=me(),t=today(),pin=db.punches.find(p=>p.userId===u.id&&p.date===t&&p.type==="in"),pout=db.punches.find(p=>p.userId===u.id&&p.date===t&&p.type==="out");
+ $("#app").innerHTML=`<div class="card"><h2>My Attendance — ${t}</h2>
+ <p>${pin?"Punched in: "+new Date(pin.time).toLocaleTimeString():"Not punched in"}<br>${pout?"Punched out: "+new Date(pout.time).toLocaleTimeString():""}</p>
+ <div class="row"><button onclick="punch('in')" ${pin?"disabled":""}>Punch In</button><button onclick="punch('out')" ${!pin||pout?"disabled":""}>Punch Out</button></div></div>
+ ${cameraBox()}<div class="card"><h3>My punches</h3>${punchList(db.punches.filter(p=>p.userId===u.id).slice().reverse())}</div>`;
+}
+function punch(type){getGPS(g=>{let note="";
+ if(type==="in"&&db.shop.lat&&g){const d=distM(Number(db.shop.lat),Number(db.shop.lng),g.lat,g.lng);
+  if(d>Number(db.shop.radius||500))return alert("Outside shop area ("+Math.round(d)+"m). Punch-in rejected.");
+  note=Math.round(d)+"m from shop";}
+ db.punches.push({id:uid(),userId:me().id,date:today(),type,time:new Date().toISOString(),photo:photoData,lat:g?.lat||"",lng:g?.lng||"",note});
+ photoData="";save();render()})}
+function mySalary(){const s=salaryCalc(me().id,monthNow());
+ $("#app").innerHTML=`<div class="card"><h2>My Salary / Payslip — ${monthNow()}</h2>
+ <table><tr><td>Monthly salary</td><td>${money(me().salary)}</td></tr><tr><td>Paid days</td><td>${s.days}</td></tr>
+ <tr><td>Extra hours (beyond 8/day)</td><td>${s.extraHrs.toFixed(2)}</td></tr><tr><td>Base pay</td><td>${money(s.base)}</td></tr>
+ <tr><td>Extra-hours pay</td><td>${money(s.extraPay)}</td></tr><tr><td>Advance</td><td>-${money(s.adv)}</td></tr>
+ <tr><td><b>Net</b></td><td><b>${money(s.net)}</b></td></tr></table>
+ <button class="secondary" onclick="window.print()">Print payslip</button></div>`}
+function visitForm(){
+ return `<div class="card"><h2>${visitTaskId?"Return Visit (closes task)":"Field Visit"}</h2>
+ <div class="grid"><div><label>Purpose</label><select id="vpurpose"><option>Casual visit</option><option>Payment collection</option><option>Quotation given</option><option>Material delivery</option></select></div>
+ <div><label>Person type (optional)</label><select id="vperson"><option value="">—</option><option>Owner</option><option>Builder</option><option>Engineer</option><option>Contractor</option><option>Painter</option></select></div>
+ <div><label>Contact number (optional)</label><input id="vcontact"></div>
+ <div><label>Person mobile (optional)</label><input id="vmobile"></div>
+ <div><label>Next visit date (optional)</label><input id="vnext" type="date"></div></div>
+ <label>Description (optional)</label><textarea id="vdesc"></textarea>
+ <button onclick="submitVisit()">Submit Visit</button></div>${cameraBox()}`;
+}
+function submitVisit(){getGPS(g=>{
+ const v={id:uid(),userId:me().id,date:today(),time:new Date().toISOString(),purpose:$("#vpurpose").value,person:$("#vperson").value,
+ contact:$("#vcontact").value,mobile:$("#vmobile").value,desc:$("#vdesc").value,next:$("#vnext").value,photo:photoData,lat:g?.lat||"",lng:g?.lng||""};
+ db.visits.push(v);
+ if(v.next)db.tasks.push({id:uid(),userId:me().id,due:v.next,status:"open",fromVisit:v.id,note:v.purpose+" — "+v.desc});
+ if(visitTaskId){const t=db.tasks.find(x=>x.id===visitTaskId);if(t)t.status="done";visitTaskId=""}
+ photoData="";save();render();alert("Visit saved"+(v.next?" and next-visit task created":""))})}
+function visitList(list){return list.length?list.map(v=>`<div class="row" style="border-bottom:1px solid #eee;padding:8px 0">
+ ${v.photo?`<img class="thumb" src="${v.photo}">`:""}<div><b>${esc(db.users.find(u=>u.id===v.userId)?.name||"")}</b> — ${esc(v.purpose)}<br>${new Date(v.time).toLocaleString()}
+ ${v.person?"<br>Met: "+esc(v.person):""}${v.mobile?" ("+esc(v.mobile)+")":""}${v.contact?"<br>Contact: "+esc(v.contact):""}
+ ${v.desc?"<br>"+esc(v.desc):""}${v.next?"<br>Next visit: "+v.next:""}
+ ${v.lat?`<br><a target="_blank" href="https://www.google.com/maps?q=${v.lat},${v.lng}">Open location in Google Maps</a>`:""}</div></div>`).join(""):"<p class=muted>No visits yet.</p>"}
+function myVisits(){
+ const u=me(),tasks=db.tasks.filter(t=>t.userId===u.id&&t.status!=="done");
+ $("#app").innerHTML=`<div class="card"><h2>Next-visit tasks</h2>${tasks.length?tasks.map(t=>`<p><b>${t.due}</b> — ${esc(t.note)} — ${t.status}
+ ${t.status==="open"?`<button class="secondary" onclick="acceptTask('${t.id}')">Accept</button>`:`<button class="secondary" onclick="visitTaskId='${t.id}';render()">Record return visit</button>`}</p>`).join(""):"<p class=muted>No open tasks.</p>"}</div>
+ ${visitForm()}<div class="card"><h3>My visits</h3>${visitList(db.visits.filter(v=>v.userId===u.id).slice().reverse())}</div>`;
+}
+function acceptTask(id){db.tasks.find(t=>t.id===id).status="accepted";save();render()}
+function visits(){
+ $("#app").innerHTML=`<div class="card"><h2>Sales & Marketing — Owner Monitor</h2>
+ <h3>Open tasks</h3>${db.tasks.filter(t=>t.status!=="done").map(t=>`<p>${esc(db.users.find(u=>u.id===t.userId)?.name||"")} — ${t.due} — ${esc(t.note)} (${t.status})</p>`).join("")||"<p class=muted>None</p>"}
+ <h3>All visits</h3>${visitList(db.visits.slice().reverse())}</div>`;
+}
+function settings(){
+ $("#app").innerHTML=`<div class="card"><h2>Settings & Backup</h2><div class="grid">
+ <div><label>Shop name</label><input id="shopname" value="${esc(db.shop.name)}"></div>
+ <div><label>GSTIN</label><input id="gstin" value="${esc(db.shop.gstin)}"></div>
+ <div><label>State</label><input id="state" value="${esc(db.shop.state)}"></div>
+ <div><label>UPI ID</label><input id="upi" value="${esc(db.shop.upi)}"></div>
+ <div><label>Shop latitude</label><input id="lat" value="${esc(db.shop.lat)}"></div>
+ <div><label>Shop longitude</label><input id="lng" value="${esc(db.shop.lng)}"></div>
+ <div><label>Punch radius (metres)</label><input id="radius" type="number" value="${db.shop.radius||500}"></div></div>
+ <div class="row"><button onclick="saveSettings()">Save Settings</button>
+ <button class="secondary" onclick="pinHere()">Pin shop at my current location</button></div></div>
+ <div class="card"><h3>Backup</h3><p class="muted">Trial data lives in this browser only. Download backup regularly; import restores it on another browser/device.</p>
+ <div class="row"><button onclick="download('simple-ledger-backup.json',JSON.stringify(db,null,2),'application/json')">Download Backup JSON</button>
+ <label class="badge">Import backup <input type="file" accept=".json" onchange="importBackup(this)" style="width:auto"></label>
+ <button class="danger" onclick="resetAll()">Erase all trial data</button></div></div>`;
+}
+function saveSettings(){Object.assign(db.shop,{name:$("#shopname").value,gstin:$("#gstin").value,state:$("#state").value,upi:$("#upi").value,lat:$("#lat").value,lng:$("#lng").value,radius:Number($("#radius").value||500)});save();alert("Saved")}
+function pinHere(){getGPS(g=>{if(!g)return alert("Location not available");$("#lat").value=g.lat;$("#lng").value=g.lng;saveSettings()})}
+function importBackup(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{db=Object.assign(blank(),JSON.parse(t));save();setSession(null);alert("Backup imported. Please login.")})}
+function resetAll(){if(confirm("Erase ALL trial data in this browser?")){localStorage.removeItem(KEY);localStorage.removeItem(SKEY);db=blank();session=null;render()}}
+render();
+</script>
+</body></html>
