@@ -150,6 +150,7 @@ async function ownerPullMerge(){if(online?.type!=="owner")return;const cloud=awa
  ["punches","visits","bills","purchases","expenses","payments","attendance","tasks"].forEach(k=>{const ids=new Set((db[k]||[]).map(x=>x.id));(c[k]||[]).forEach(x=>{if(!ids.has(x.id))db[k].push(x)})});
  localStorage.setItem(KEY,JSON.stringify(db));}
 setInterval(()=>{if(online?.type==="owner"&&me()?.role==="owner")ownerPullMerge().then(()=>{if(["visits","attendance","dashboard"].includes(view))render()}).catch(()=>{})},20000);
+async function reloadSync(){try{if(online?.type==="owner"){await ownerPullMerge();await pushCloud()}else if(online?.type==="staff"){queueStaffDiff();await flushStaff()}}catch(e){}location.reload()}
 async function syncNow(){
  try{if(online?.type==="owner"){await ownerPullMerge();await pushCloud();render();alert("Synced — staff photos/visits loaded.")}
  else if(online?.type==="staff"){queueStaffDiff();await flushStaff();alert("Staff updates sent. Reload by logging in again to see owner changes.")}
@@ -166,7 +167,7 @@ function partyDue(id){const p=db.parties.find(x=>x.id===id);if(!p)return 0;let d
  db.payments.filter(x=>x.partyId===id).forEach(x=>d-=Number(x.amount||0));return d}
 function gstOf(lines){return lines.reduce((s,l)=>s+(l.qty*l.price*(l.gst||0)/100),0)}
 function render(){
- db.users=(db.users||[]).filter(Boolean);const u=me(); $("#who").innerHTML=u?esc(u.name)+" ("+esc(u.role)+') <button class="secondary" onclick="downloadApp()">Download '+(u.role==="owner"?"Owner":"Staff")+' App</button> <button class="secondary" onclick="syncNow()">Sync now</button> <button class="secondary" onclick="logoutAll()">Logout</button>':"";
+ db.users=(db.users||[]).filter(Boolean);const u=me(); $("#who").innerHTML=u?esc(u.name)+" ("+esc(u.role)+') <button class="secondary" onclick="downloadApp()">Download '+(u.role==="owner"?"Owner":"Staff")+' App</button> <button class="secondary" onclick="reloadSync()">⟳ Reload</button> <button class="secondary" onclick="syncNow()">Sync now</button> <button class="secondary" onclick="logoutAll()">Logout</button>':"";
  setSync(syncState);
  if(!u){$("#nav").innerHTML="";return authView()}
  const tabs=isOwner()?[["dashboard","Dashboard"],["billing","Billing / POS"],["quotation","Quotation"],["accounts","Accounts"],["items","Items & Stock"],["parties","Parties & Dues"],["purchases","Purchases"],["expenses","Expenses"],["reports","Reports & GST"],["staff","Staff"],["attendance","Attendance & Salary"],["visits","Field Visits"],["settings","Settings & Backup"]]
