@@ -60,7 +60,7 @@ function isOwner(){return me()?.role==="owner"}
 function can(p){const u=me();return u&&(u.role==="owner"||u.permissions?.[p])}
 function setSession(u){session=u?{userId:u.id}:null;localStorage.setItem(SKEY,JSON.stringify(session));render()}
 async function pushCloud(){
- if(online?.type!=="owner")return;
+ if(online?.type!=="owner")return;try{await ownerPullMerge()}catch(e){}
  await sbOwner("/rest/v1/shop_data",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
   body:JSON.stringify({owner_id:online.uid,data:db,updated_at:new Date().toISOString()})});
  setSync("Online: saved "+new Date().toLocaleTimeString());
