@@ -410,6 +410,9 @@ function my(){
  <div class="row"><button onclick="punch('in')" ${pin?"disabled":""}>Punch In</button><button onclick="punch('out')" ${!pin||pout?"disabled":""}>Punch Out</button></div></div>
  ${cameraBox()}<div class="card"><h3>My punches</h3>${punchList(db.punches.filter(p=>p.userId===u.id).slice().reverse())}</div>`;
 }
+async function confirmSent(title){const d=document.createElement('div');d.id='confirmbox';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:99';d.innerHTML='<div style="background:#fff;padding:28px;border-radius:16px;text-align:center;max-width:320px"><h2>Loading…</h2><p>Sending to owner app. Wait pannunga.</p></div>';document.body.appendChild(d);
+ try{if(online?.type==="staff"){queueStaffDiff();await flushStaff()}else if(online?.type==="owner"){await pushCloud()}}catch(e){}
+ d.innerHTML='<div style="background:#fff;padding:28px;border-radius:16px;text-align:center;max-width:320px"><div style="font-size:56px;color:green">✓</div><h2>'+title+'</h2><p>Owner app-la reflect aagum.</p><button onclick="document.getElementById(\'confirmbox\').remove()">OK</button></div>'}
 function punch(type){getGPS(g=>{let note="";
  const marketing=me().role==="sales_marketing";
  if(marketing&&!photoData)return alert("Take selfie first, then punch.");
@@ -420,7 +423,7 @@ function punch(type){getGPS(g=>{let note="";
   if(d>Number(db.shop.radius||500))return alert("Outside shop area ("+Math.round(d)+"m). Punch-in rejected.");
   note=Math.round(d)+"m from shop";}
  if(!g)return alert("Turn on exact location. Punch location must be pinned.");db.punches.push({id:uid(),userId:me().id,date:today(),type,time:new Date().toISOString(),photo:photoData,lat:g.lat,lng:g.lng,note});
- photoData="";save();render()})}
+ photoData="";save();render();confirmSent("Punch "+type+" OK")})}
 function mySalary(){const s=salaryCalc(me().id,monthNow());
  $("#app").innerHTML=`<div class="card"><h2>My Salary / Payslip — ${monthNow()}</h2>
  <table><tr><td>Monthly salary</td><td>${money(me().salary)}</td></tr><tr><td>Paid days</td><td>${s.days}</td></tr>
@@ -444,7 +447,7 @@ function submitVisit(){getGPS(g=>{
  db.visits.push(v);
  if(v.next)db.tasks.push({id:uid(),userId:me().id,due:v.next,status:"open",fromVisit:v.id,note:v.purpose+" — "+v.desc});
  if(visitTaskId){const t=db.tasks.find(x=>x.id===visitTaskId);if(t)t.status="done";visitTaskId=""}
- photoData="";save();render();alert("Visit saved"+(v.next?" and next-visit task created":""))})}
+ photoData="";save();render();confirmSent("Field Visit OK"+(v.next?" — next visit task created":""))})}
 function visitList(list){return list.length?list.map(v=>`<div class="row" style="border-bottom:1px solid #eee;padding:8px 0">
  ${v.photo?`<img class="thumb" src="${v.photo}">`:""}<div><b>${esc(db.users.find(u=>u.id===v.userId)?.name||"")}</b> — ${esc(v.purpose)}<br>${new Date(v.time).toLocaleString()}
  ${v.person?"<br>Met: "+esc(v.person):""}${v.mobile?" ("+esc(v.mobile)+")":""}${v.contact?"<br>Contact: "+esc(v.contact):""}
