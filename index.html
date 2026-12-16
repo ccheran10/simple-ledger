@@ -488,4 +488,15 @@ async function handleRecovery(){const h=new URLSearchParams(location.hash.slice(
  try{const r=await fetch(SB_URL+'/auth/v1/user',{method:'PUT',headers:{apikey:SB_KEY,Authorization:'Bearer '+h.get('access_token'),'Content-Type':'application/json'},body:JSON.stringify({password:pass})});
  if(!r.ok)throw new Error(await r.text());history.replaceState(null,'',location.pathname);alert('Owner password changed. Login with new password.')}catch(e){alert(e.message)}}
 handleRecovery();
+
+const APP_VERSION='2026.12.16.1';
+async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now());const j=await r.json();
+ if(j.version&&j.version!==APP_VERSION&&localStorage.getItem('slUpdateSeen')!==j.version){
+  const d=document.createElement('div');d.style.cssText='position:fixed;top:12px;left:12px;right:12px;z-index:99;background:#0f766e;color:#fff;padding:14px;border-radius:12px;box-shadow:0 4px 20px #0004';
+  d.innerHTML='<b>New update available</b><br>Tap Update to get latest Simple Ledger. <button id="slUpd" style="background:#fff;color:#0f766e;margin-left:8px">Update</button> <button id="slLater" style="background:transparent;border:1px solid #fff">Later</button>';
+  document.body.appendChild(d);
+  d.querySelector('#slUpd').onclick=async()=>{localStorage.setItem('slUpdateSeen',j.version);if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update()}location.reload(true)};
+  d.querySelector('#slLater').onclick=()=>{localStorage.setItem('slUpdateSeen',j.version);d.remove()};
+ }}catch(e){}}
+setTimeout(checkUpdate,2000);setInterval(checkUpdate,3600000);
 </script>
